@@ -39,7 +39,11 @@ Overview: README.md. Architecture: docs/ARCHITECTURE.md. DB design: docs/databas
   paid experiment (Gemini calls, judge runs) needs the owner's go-ahead first; free analysis
   of existing data is fine. Measure on the eval set's dev split with judge v1 (rules below).
 - **Deadlines:** the Gemini trial ends **2026-12-30** (Flash intro prices double 2027-01-01);
-  OpenAI gpt-5-mini (a dormant fallback) shuts down 2026-12-11.
+  OpenAI gpt-5-mini (a dormant fallback) shuts down 2026-12-11. Any eval judging with Claude
+  through Vertex AI (grading_panel's planned `vertex` backend, not built) spends trial credits,
+  so it must finish before 2026-12-30; the Claude CLI judge (v1) has no deadline.
+- **Judge noise** (docs/judge-noise-plan.md): steps 0–4 done (free); next is step 5, the
+  owner's answer-key review, then the paid writer-noise run (step 7).
 
 Open manual checks (the owner drives them; each list is at the end of its plan):
 - Letter rewrite + letter date — docs/letter-rewrite-plan.md
@@ -283,6 +287,7 @@ Docs to read for each area:
 | Current stage: agent optimisation | docs/agent-optimisation-plan.md |
 | Eval set v2 / letter metrics | docs/eval-set-plan.md, docs/letter-metrics-plan.md |
 | Judge procedure and grading standard | evals/grading-panel.md, evals/grading-standard-v2.md |
+| Experiment checkpoints / judge noise | docs/experiment-checkpoints-plan.md, docs/judge-noise-plan.md |
 | AI screeners' biases (lines we never cross) | docs/ai-recruitment-research.md |
 | Quick Apply markup samples | docs/quick-apply-samples.md |
 | Any finished feature | its docs/<name>-plan.md, and PROGRESS.md |
@@ -394,6 +399,11 @@ start; scripts that touch a DB need it run first.
 - `sounds_ai` is a code count rule (`letter_metrics.stock_phrases` over `STOCK_LIMIT`); the
   phrase list and the limit never go into the standard the judge reads, and the judge
   never gets the repo.
+- After each finished experiment: `letter_lab.py checkpoint --set v2 <run> --judge <tag>
+  --experiment E# --kept|--not-kept [--verdict pass|fail --rule "..."]` (halves joined with a
+  comma; `--judge` twice = averaged), then `compare --set v2 cN [cM]` and `history --set v2`
+  (docs/experiment-checkpoints-plan.md). Baseline is c5 (corrected answer key, 3 judgings);
+  `letter_lab.py noise --set v2 <run>` reports judge noise (docs/judge-noise-plan.md).
 - Writer rules must target a general failure, not particular dev letters.
 - The real profile is frozen as of 2026-10-20. Strong fit = score 85+ and no must-have gap
   (`Requirement.needs_user`); partials are allowed. Main metric: the relevant score
