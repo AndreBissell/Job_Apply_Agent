@@ -1821,7 +1821,7 @@ def _judge_file(run_dir: Path, tag: str | None) -> tuple[str | None, dict]:
     path = run_dir / f"judge-{tag}.json"
     if not path.exists():
         raise SystemExit(f"No {path.name} in {_rel(run_dir)} (grading_panel.py v2-merge writes it)")
-    return tag, json.loads(path.read_text(encoding="utf-8"))
+    return tag, _grading_panel().panel_records(json.loads(path.read_text(encoding="utf-8")), path)
 
 
 def _picks(tag: str | None, run: str) -> dict | None:
@@ -2577,7 +2577,8 @@ def _build_letters_checkpoint(ec, args, existing: list[dict]) -> dict:
         scorer_sha256=ec.file_sha256(ROOT / "scripts" / "letter_points.py"), prices=_prices(),
         thinking=thinking, commit=commit, set_name=args.set, experiment=args.experiment, kept=args.kept,
         note=args.note, verdict=args.verdict, rule=args.rule, parent=args.parent, aa_of=args.aa_of,
-        replaces=args.replaces, allow_test=args.allow_test, given_by_hand=hand)
+        replaces=args.replaces, allow_test=args.allow_test, given_by_hand=hand, estimator=args.estimator,
+        allow_mixed_panel=args.allow_mixed_panel)
 
 
 def _print_checkpoint(ec, cp: dict) -> None:
@@ -2591,6 +2592,11 @@ def _print_checkpoint(ec, cp: dict) -> None:
     hand = t.get("given_by_hand", [])
     print(f"  run {t['run']}, judged {' / '.join('+'.join(g) for g in t['judge_tags'])} on "
           f"{', '.join(t['judge_backends'])}; {s['letters']} letters, {s['judged']} judged")
+    c = cp["comparable"]
+    if ec.fingerprinted(cp):
+        print(f"  scored {c['estimator']}, panel {c['panel_shape']}, answer keys {c['answer_key_sha'][:12]}")
+    else:
+        print("  no fingerprint: the judge files have no per-grader fields (grading_panel.py v2-rescore adds them)")
     print(f"  points {ec.fmt('points', s['points'])}, {ec.fmt('cost_usd', s['cost_usd'])} / letter as recorded "
           f"({ec.fmt('cost_today', s['cost_today'])} at today's prices), {ec.fmt('seconds', s['seconds'])} s / letter")
     print(f"  commit {t.get('commit') or 'unknown'}{' (typed in)' if 'commit' in hand else ''}; thinking "
@@ -2618,7 +2624,8 @@ def cmd_compare(args) -> int:
     cps = ec.load(path)
     try:
         a, b = ec.resolve_pair(cps, args.a, args.b)
-        cmp = ec.compare(cps, a, b, _prices())
+        cmp = ec.compare(cps, a, b, _prices(), allow_unknown=args.allow_unknown,
+                         allow_key_change=args.allow_key_change)
     except ec.CheckpointError as e:
         print(f"Refused: {e}")
         return 1
@@ -2636,6 +2643,42 @@ def cmd_history(args) -> int:
     out = RESULTS_DIR / "history.md"
     out.write_text(ec.render_history(cps, _prices(), args.set), encoding="utf-8")
     print(f"Wrote {_rel(out)} ({len(cps)} checkpoints)")
+    return 0
+
+
+# ---------------------------------------------------------------------------
+# 9. noise (docs/judge-noise-plan.md step 1)
+# ---------------------------------------------------------------------------
+# The logic is in scripts/eval_noise.py; this reads the run's judgings (gitignored panels) and writes
+# the committed evals/results/v2/noise-<run>.md, numbers and ids only. No LLM, no judge call.
+def _noise_module():
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import eval_noise
+
+    return eval_noise
+
+
+def cmd_noise(args) -> int:
+    en, ec, gp = _noise_module(), _checkpoints_module(), _grading_panel()
+    path = _checkpoints_file()
+    try:
+        judgings = en.judgings_from(args.judge, ec.load(path), args.run_id)
+        relevant = {k: v.get("relevant") for k, v in _v2_ads().items()}
+        recs = en.load_records(gp, args.run_id, judgings, relevant)
+        owner, guess = en.load_owner(gp, sorted({r["key"] for r in recs}))
+        usage = en.load_usage(gp, args.run_id, judgings)
+        res = en.analyse(recs, owner=owner, guess=guess, usage=usage, seed=args.seed)
+    except en.NoiseError as e:
+        print(f"Refused: {e}")
+        return 1
+    command = f"python scripts/letter_lab.py noise --set {args.set} {args.run_id}" + "".join(
+        f" --judge {','.join(tags)}" for _, tags in judgings) * bool(args.judge) + (
+        f" --seed {args.seed}" if args.seed != en.DEFAULT_SEED else "")
+    out = RESULTS_DIR / f"noise-{args.run_id}.md"
+    out.write_text(en.render(res, run=args.run_id, command=command), encoding="utf-8")
+    _utf8_stdout()
+    print("\n".join(en.headline(res)))
+    print(f"\nWrote {_rel(out)}")
     return 0
 
 
@@ -2755,6 +2798,11 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--measure", action="store_true", help="a measure checkpoint (no letters): give --value")
     p.add_argument("--value", action="append", metavar="NAME=NUMBER", help="a measure, repeated")
     p.add_argument("--allow-test", action="store_true", help="the final graded test-split run only")
+    p.add_argument("--estimator", choices=["panel", "ab-mean"], default="panel",
+                   help="panel: the adjudicated final answer (c0-c4); ab-mean: the mean of graders A and B "
+                        "(docs/judge-noise-plan.md D1)")
+    p.add_argument("--allow-mixed-panel", action="store_true",
+                   help="letters judged by different panel shapes (some by grader A only): record each one's")
     p.add_argument("--dry-run", action="store_true", help="print the line, write nothing")
     p.set_defaults(fn=cmd_checkpoint)
 
@@ -2765,10 +2813,23 @@ def build_parser() -> argparse.ArgumentParser:
     p = add("compare", help="v2: compare two checkpoints -> evals/results/v2/compare-<a>-<b>.md")
     p.add_argument("a", help="checkpoint id (alone: compared with its parent)")
     p.add_argument("b", nargs="?", help="the second checkpoint id")
+    p.add_argument("--allow-unknown", action="store_true",
+                   help="compare a fingerprinted checkpoint with one made before judge-noise plan step 3 (c0-c4), "
+                        "on the older fields only")
+    p.add_argument("--allow-key-change", action="store_true",
+                   help="pair only the ads judged under the same answer key; list the rest")
     p.set_defaults(fn=cmd_compare)
 
     p = add("history", help="v2: the history of every checkpoint -> evals/results/v2/history.md")
     p.set_defaults(fn=cmd_history)
+
+    p = add("noise", help="v2: judge noise from a run's repeat judgings -> evals/results/v2/noise-<run>.md")
+    p.add_argument("run_id")
+    p.add_argument("--judge", action="append", metavar="TAG[,TAG]",
+                   help="one judging (halves joined with a comma), repeated; default: every single-judging "
+                        "checkpoint of the run")
+    p.add_argument("--seed", type=int, default=20261126, help="resampling seed")
+    p.set_defaults(fn=cmd_noise)
 
     return parser
 

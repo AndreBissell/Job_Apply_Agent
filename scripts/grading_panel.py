@@ -728,16 +728,96 @@ def _versions(tag: str, lid: str) -> list[dict]:
     return found
 
 
-def final_v2(tag: str, graders: tuple[str, ...] = GRADERS) -> dict[str, dict]:
-    """lid -> the final answer: agreed cells from grader A, split cells from the adjudicator."""
+# How a judging's letters are scored (docs/judge-noise-plan.md D1). panel: grader A's agreed cells and
+# the adjudicator's rulings on the split ones, one final answer (judge v1 as calibrated). ab-mean: the
+# mean of grader A's and grader B's own points, no adjudicator; there is no single final answer.
+ESTIMATORS = ("panel", "ab-mean")
+KEY_HEADING = "## Reference checklist"  # _checklist_block's first line: the answer key in a packet
+
+
+def packet_sha(packet: str, lid: str, job: str) -> str:
+    """SHA-256 of the judge-facing part of a packet (from the profile heading on), with its blind
+    letter id and job id taken out: two packets with the same hash gave the judge the same input."""
+    at = packet.find(PROFILE_HEADING)
+    if at < 0:
+        raise ValueError(f"{lid}: a packet without its profile block")
+    body = packet[at:].replace(lid, "LID").replace(job, "JOB")
+    return hashlib.sha256(body.encode("utf-8")).hexdigest()
+
+
+def key_block(packet: str) -> str:
+    """The answer key as the judge was given it: the packet's reference checklist (_checklist_block),
+    up to the letter's heading."""
+    start, end = packet.find(KEY_HEADING), packet.rfind("\n## Letter ")
+    if start < 0 or end < start:
+        raise ValueError("a packet without its reference checklist")
+    return packet[start:end]
+
+
+def key_sha(packet: str) -> str:
+    """SHA-256 of the answer key the judge was given for this letter (one-way, of the whole block)."""
+    return hashlib.sha256(key_block(packet).encode("utf-8")).hexdigest()
+
+
+def _packet(tag: str, lid: str) -> str:
+    return (PANELS / tag / "packets" / f"{lid}.md").read_text(encoding="utf-8")
+
+
+def by_grader(tag: str, lid: str, m: dict, ref: dict, by: dict[str, dict], graders: tuple[str, ...],
+              words: int, hits: int) -> dict:
+    """The fields that keep each grader's own score beside the panel's (plan step 2): the panel's
+    shape, each grader's issues / points / checklist, their mean when both graded, and the hashes
+    of the judge's input (packet_sha) and of the answer key in it (key_sha). `key_current`: that key
+    is the one the letter is scored against now (False = judged under an older key)."""
+    issues = {g: letter_issues(ref, by[g], words, hits) for g in graders}
+    points = {g: lp.score(issues[g]) for g in graders}
+    packet = _packet(tag, lid)
+    both = set(graders) == set(GRADERS)
+    return {
+        "panel_shape": "".join(graders),
+        "points_by_grader": points,
+        "issues_by_grader": issues,
+        "checklist_by_grader": {g: {d: _yn(by[g]["checklist"][d]["answer"]) for d in CHECKLIST} for g in graders},
+        "untrue_by_grader": {g: "Y" if any(c["label"] in UNTRUE for c in by[g]["claims"]) else "N" for g in graders},
+        "points_ab_mean": round(sum(points.values()) / 2, 4) if both else None,
+        "split": [item for item, v in cells(by[graders[0]]).items() if v != cells(by[graders[-1]]).get(item)],
+        "packet_sha": packet_sha(packet, lid, m["job"]),
+        "key_sha": key_sha(packet),
+        "key_current": key_block(packet) == _checklist_block(ref),
+    }
+
+
+def merge_checklists(checklists: list[dict[str, str]]) -> dict[str, str]:
+    """One Y / N per checklist item over several answers: theirs when they agree, else "mixed"."""
+    out = {}
+    for d in CHECKLIST:
+        seen = {c[d] for c in checklists}
+        out[d] = seen.pop() if len(seen) == 1 else "mixed"
+    return out
+
+
+def final_v2(tag: str, graders: tuple[str, ...] = GRADERS, estimator: str = "panel") -> dict[str, dict]:
+    """lid -> the final answer: agreed cells from grader A, split cells from the adjudicator.
+
+    Every record also keeps each grader's own score (by_grader). estimator ab-mean needs no ruling:
+    its record has the per-grader fields, `points` = the A/B mean and the checklist merged (Y / N
+    where A and B agree, else mixed), and none of the single-final-answer fields."""
     import copy
 
     from app.llm.letter.rubric import word_count
 
+    if estimator not in ESTIMATORS:
+        raise SystemExit(f"estimator must be one of {', '.join(ESTIMATORS)}, not {estimator!r}")
+    if estimator == "ab-mean" and tuple(graders) != GRADERS:
+        raise SystemExit("--estimator ab-mean scores the mean of graders A and B: it needs both")
     mapping, answers, problems = _answers(tag, graders)
     hits = {run: stock_hits(run) for run in sorted({m["run"] for m in mapping.values()})}
     finals = {}
     for lid, by in answers.items():
+        m = mapping[lid]
+        if estimator == "ab-mean":
+            finals[lid] = _ab_mean_record(tag, lid, m, by, problems.get(lid, []), hits[m["run"]].get(m["key"], 0))
+            continue
         first = by[graders[0]]  # one grader (a calibration run): its answers are final, nothing splits
         a, b = cells(first), cells(by[graders[-1]])
         split = [item for item in a if a[item] != b.get(item)]
@@ -752,7 +832,6 @@ def final_v2(tag: str, graders: tuple[str, ...] = GRADERS) -> dict[str, dict]:
         final = copy.deepcopy(first)
         for item in split:
             _apply(final, rulings[item], by)
-        m = mapping[lid]
         letter = _letter(m["run"], m["key"], V2_RUNS)
         final, found = check_quotes(final, letter)
         claims, ref = final["claims"], _reference(m["key"])
@@ -780,8 +859,40 @@ def final_v2(tag: str, graders: tuple[str, ...] = GRADERS) -> dict[str, dict]:
             "quote_problems": problems.get(lid, []) + [f"final: {p}" for p in found],
             "adjudicated": split,
             "judge": _versions(tag, lid),
+            "estimator": "panel",
+            **by_grader(tag, lid, m, ref, by, tuple(graders), words, hits[m["run"]].get(m["key"], 0)),
         }
     return finals
+
+
+def _ab_mean_record(tag: str, lid: str, m: dict, by: dict[str, dict], problems: list[str], hits: int) -> dict:
+    from app.llm.letter.rubric import word_count
+
+    ref, words = _reference(m["key"]), word_count(_letter(m["run"], m["key"], V2_RUNS))
+    g = by_grader(tag, lid, m, ref, by, GRADERS, words, hits)
+    return {
+        **m, "letter": lid,
+        "points": g["points_ab_mean"],
+        "words": words,
+        "stock_hits": hits,
+        "checklist": merge_checklists(list(g["checklist_by_grader"].values())),
+        "checklist_doubts": [{**d, "grader": x} for x in GRADERS for d in by[x].get("checklist_doubts", [])],
+        "quote_problems": problems,
+        "judge": _versions(tag, lid),
+        "estimator": "ab-mean",
+        **g,
+    }
+
+
+def panel_records(data: dict, path: Path) -> dict:
+    """A judge file for a reader that needs one final answer per letter (report, agreement, probes):
+    an ab-mean merge has none, so it is refused rather than read as if it had."""
+    odd = sorted(k for k, r in data.items() if r.get("estimator") == "ab-mean")
+    if odd:
+        raise SystemExit(f"{_rel(path)} was merged with --estimator ab-mean (no adjudicator, so no single final "
+                         f"answer for {len(odd)} letter(s)); this command reads a panel merge. Use "
+                         "`letter_lab.py checkpoint --estimator ab-mean` and `compare`, or merge it as a panel")
+    return data
 
 
 def _doubts_md(tag: str, finals: dict[str, dict]) -> str:
@@ -807,7 +918,11 @@ def _doubts_md(tag: str, finals: dict[str, dict]) -> str:
 
 
 def cmd_v2_merge(args) -> int:
-    finals = final_v2(args.tag, tuple(args.graders))
+    estimator = getattr(args, "estimator", "panel")
+    finals = final_v2(args.tag, tuple(args.graders), estimator)
+    if estimator == "ab-mean":
+        print("Estimator ab-mean: each letter's points are the mean of grader A's and grader B's; "
+              "no adjudicator ruling is read")
     versions = []
     for f in finals.values():
         versions += [v for v in f["judge"] if v not in versions]
@@ -821,13 +936,79 @@ def cmd_v2_merge(args) -> int:
         path = V2_RUNS / run / f"judge-{args.tag}.json"
         path.write_text(json.dumps(rows, indent=2, ensure_ascii=False), encoding="utf-8")
         points = [f["points"] for f in rows.values()]
+        untrue = (f"{sum(f['untrue'] == 'Y' for f in rows.values())}/{len(rows)}" if estimator == "panel" else
+                  ", ".join(f"{g} {sum(f['untrue_by_grader'][g] == 'Y' for f in rows.values())}/{len(rows)}"
+                            for g in GRADERS))
         print(f"{run}: {len(rows)} letters, points mean {sum(points) / len(points):.2f} "
-              f"(range {min(points):.2f}-{max(points):.2f}), "
-              f"untrue {sum(f['untrue'] == 'Y' for f in rows.values())}/{len(rows)} -> {_rel(path)}")
+              f"(range {min(points):.2f}-{max(points):.2f}), untrue {untrue} -> {_rel(path)}")
     doubts = PANELS / args.tag / "checklist-doubts.md"
     doubts.write_text(_doubts_md(args.tag, finals), encoding="utf-8")
     n = sum(len(f["checklist_doubts"]) for f in finals.values())
     print(f"{n} checklist doubt(s) for the owner to recheck -> {_rel(doubts)}")
+    return 0
+
+
+# The fields by_grader adds; v2-rescore writes exactly these (and `estimator`) and nothing else.
+GRADER_FIELDS = ("estimator", "panel_shape", "points_by_grader", "issues_by_grader", "checklist_by_grader",
+                 "untrue_by_grader", "points_ab_mean", "split", "packet_sha", "key_sha", "key_current")
+
+
+def _shape(tag: str) -> tuple[str, ...]:
+    """The graders a panel was merged with: each grader whose answers cover every letter. Answers
+    for some letters only can't be told apart from an unfinished panel, so they are refused."""
+    mapping, out = _mapping(tag), []
+    for g in GRADERS:
+        have = [lid for lid in mapping if (PANELS / tag / "answers" / g / f"{lid}.json").exists()]
+        if len(have) == len(mapping):
+            out.append(g)
+        elif have:
+            raise SystemExit(f"{tag}: grader {g} answered {len(have)} of {len(mapping)} letters; a panel's "
+                             "shape must be the same for every letter")
+    if not out or out[0] != "A":
+        raise SystemExit(f"{tag}: no grader A answers for every letter")
+    return tuple(out)
+
+
+def rescore(tag: str) -> dict[str, dict]:
+    """run -> the judge-<tag>.json records with the per-grader fields added from the saved answers
+    (plan step 2), no judge call. Every field already there is kept exactly as it is; the panel's
+    rebuilt points must equal the stored points, else the panel is refused (nothing is written)."""
+    out: dict[str, dict] = {}
+    for run in sorted({m["run"] for m in _mapping(tag).values()}):
+        path = V2_RUNS / run / f"judge-{tag}.json"
+        if not path.exists():
+            raise SystemExit(f"No {_rel(path)}: run `v2-merge {tag}` first")
+        out[run] = json.loads(path.read_text(encoding="utf-8"))
+        odd = sorted(k for k, r in out[run].items() if r.get("estimator", "panel") != "panel")
+        if odd:
+            raise SystemExit(f"{tag}: {_rel(path)} was merged as ab-mean ({', '.join(odd)}); only a panel merge "
+                             "is rescored")
+    finals = final_v2(tag, _shape(tag))
+    bad = []
+    for f in finals.values():
+        path = V2_RUNS / f["run"] / f"judge-{tag}.json"
+        stored = out[f["run"]].get(f["key"])
+        if stored is None:
+            bad.append(f"{f['key']}: not in {_rel(path)}")
+        elif stored.get("points") != f["points"]:
+            bad.append(f"{f['key']}: rebuilt points {f['points']}, stored {stored.get('points')}")
+        else:
+            stored.update({k: f[k] for k in GRADER_FIELDS})
+    if bad:
+        raise SystemExit(f"{tag}: not rescored, nothing written:\n  " + "\n  ".join(bad))
+    return out
+
+
+def cmd_v2_rescore(args) -> int:
+    for tag in args.tags:
+        runs = rescore(tag)
+        for run, rows in sorted(runs.items()):
+            path = V2_RUNS / run / f"judge-{tag}.json"
+            path.write_text(json.dumps(rows, indent=2, ensure_ascii=False), encoding="utf-8")
+            shapes = sorted({r["panel_shape"] for r in rows.values() if "panel_shape" in r})
+            stale = sorted(k for k, r in rows.items() if r.get("key_current") is False)
+            print(f"{tag} / {run}: {len(rows)} letters rescored, panel {'/'.join(shapes)}, points unchanged -> "
+                  f"{_rel(path)}" + (f"; judged under an older answer key: {', '.join(stale)}" if stale else ""))
     return 0
 
 
@@ -1528,7 +1709,7 @@ def cmd_v2_probe_report(args) -> int:
     missing = [p for p in paths if not p.exists()]
     if missing:
         raise SystemExit("No " + ", ".join(_rel(p) for p in missing) + ": run v2-merge first")
-    probe_judge, original_judge = (json.loads(p.read_text(encoding="utf-8")) for p in paths)
+    probe_judge, original_judge = (panel_records(json.loads(p.read_text(encoding="utf-8")), p) for p in paths)
     judges = {panel_judge(probe_judge), panel_judge(original_judge)}
     if len(judges) > 1:  # a probe only means something against the same judge
         raise SystemExit("The probes and the originals were graded by different judges:\n  " + "\n  ".join(judges))
@@ -1824,7 +2005,7 @@ def cmd_v2_agreement(args) -> int:
     judge_path = V2_RUNS / args.run / f"judge-{args.tag}.json"
     if not judge_path.exists():
         raise SystemExit(f"No {_rel(judge_path)}: run `v2-merge {args.tag}` first")
-    judge = json.loads(judge_path.read_text(encoding="utf-8"))
+    judge = panel_records(json.loads(judge_path.read_text(encoding="utf-8")), judge_path)
     if any("points" not in r for r in judge.values()):
         raise SystemExit(f"{_rel(judge_path)} is a 1-4 grade judge file, not a points one")
     labels = read_labels(Path(args.labels) if args.labels else None)
@@ -1920,7 +2101,14 @@ def main() -> int:
     p = sub.add_parser("v2-merge", help="v2: final answers into each run's judge-<tag>.json + checklist doubts")
     p.add_argument("tag")
     p.add_argument("--graders", nargs="+", choices=GRADERS, default=list(GRADERS), help=one_grader)
+    p.add_argument("--estimator", choices=ESTIMATORS, default="panel",
+                   help="panel: adjudicated final answers (default); ab-mean: the mean of graders A and B, "
+                        "no adjudicator (docs/judge-noise-plan.md D1)")
     p.set_defaults(fn=cmd_v2_merge)
+    p = sub.add_parser("v2-rescore", help="v2: add each grader's own points and the input hashes to merged "
+                                          "panels, from their saved answers (no judge call)")
+    p.add_argument("tags", nargs="+")
+    p.set_defaults(fn=cmd_v2_rescore)
     p = sub.add_parser("v2-pairs", help="v2: A/B pair packets, both orders, one fresh judge each")
     p.add_argument("tag")
     p.add_argument("run_a", help="the baseline")

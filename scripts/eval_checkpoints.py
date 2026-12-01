@@ -54,6 +54,19 @@ LETTER_KEYS = ("key", "relevant", "status", "clean", "drafts", "seconds", "cost_
 TASK_KEYS = ("model", "calls", "in", "cached", "out", "think", "cost_usd", "ms")
 PROBLEM_KEYS = ("n", "low", "high", "lost")
 TIERS = ("strong", "mid", "small")
+# The fingerprint (docs/judge-noise-plan.md step 3): how the letters were scored and what the judge saw.
+# Added on purpose, with a test pinning them; c0-c4 predate it and have none of these keys (their
+# fingerprint is unknown). A checkpoint has all of them or none.
+FINGERPRINT_KEYS = ("estimator", "panel_shape", "answer_key_sha")
+LETTER_FINGERPRINT_KEYS = ("panel_shape", "packet_sha", "key_sha", "points_by_grader", "problems_each")
+ESTIMATORS = ("panel", "ab-mean")  # grading_panel.ESTIMATORS
+GRADERS = ("A", "B")
+SHAPES = ("A", "AB")
+MIXED = "mixed"  # comparable.panel_shape when letters differ (--allow-mixed-panel); each letter keeps its own
+EACH_KEYS = ("n", "lost")  # problems_each: one judging's instances and points lost per metric
+# What grading_panel's merge (or v2-rescore) puts in a judge record for the fingerprint.
+GRADER_FIELDS = ("panel_shape", "packet_sha", "key_sha", "key_current", "points_by_grader", "issues_by_grader",
+                 "checklist_by_grader")
 
 # The form every short string value must have. None of them allows a space, so a sentence (a title,
 # a quote, a judge's note) can't pass as an ad key, a status or a model name.
@@ -64,6 +77,7 @@ _CHECK_VALUES = ("Y", "N", "mixed")
 _CREATED = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d")
 _SHA = re.compile(r"[0-9a-f]{64}")
 _CP_ID = re.compile(r"c\d+")
+_SHAPE = re.compile("|".join(SHAPES))
 
 
 def _fail(where: str, why: str):
@@ -121,7 +135,7 @@ def check_allowlist(cp: dict) -> None:
         _fail("verdict", repr(cp["verdict"]))
 
     c = cp["comparable"]
-    _keys(c, COMPARABLE_KEYS, "comparable")
+    _keys(c, COMPARABLE_KEYS + FINGERPRINT_KEYS, "comparable")
     for f in ("set", "split", "judge"):
         if f in c:
             _name(c[f], f"comparable.{f}", nullable=True)
@@ -129,6 +143,16 @@ def check_allowlist(cp: dict) -> None:
         _name(c["scorer_sha256"], "comparable.scorer_sha256", _SHA)
     if "judgings" in c:
         _number(c["judgings"], "comparable.judgings")
+    fp = fingerprinted(cp)
+    if fp:
+        missing = [f for f in FINGERPRINT_KEYS if f not in c]
+        if missing:
+            _fail("comparable", f"a fingerprint needs all of {FINGERPRINT_KEYS}; missing {missing}")
+        if c["estimator"] not in ESTIMATORS:
+            _fail("comparable.estimator", repr(c["estimator"]))
+        if c["panel_shape"] not in (*SHAPES, MIXED):
+            _fail("comparable.panel_shape", repr(c["panel_shape"]))
+        _name(c["answer_key_sha"], "comparable.answer_key_sha", _SHA)
 
     s = cp["settings"]
     _keys(s, SETTINGS_KEYS, "settings")
@@ -163,7 +187,7 @@ def check_allowlist(cp: dict) -> None:
     if not isinstance(cp["letters"], list):
         _fail("letters", "must be a list")
     for row in cp["letters"]:
-        _check_letter(row)
+        _check_letter(row, fp)
 
     if not isinstance(cp["measures"], dict):
         _fail("measures", "must be an object")
@@ -172,10 +196,33 @@ def check_allowlist(cp: dict) -> None:
         _number(v, f"measures.{name}")
 
 
-def _check_letter(row: dict) -> None:
-    _keys(row, LETTER_KEYS, "letter", exact=True)
+def fingerprinted(cp: dict) -> bool:
+    """A checkpoint made after judge-noise plan step 3 (it says how it was scored); c0-c4 are not."""
+    return any(f in cp.get("comparable", {}) for f in FINGERPRINT_KEYS)
+
+
+def _check_letter(row: dict, fingerprint: bool = False) -> None:
+    _keys(row, LETTER_KEYS + (LETTER_FINGERPRINT_KEYS if fingerprint else ()), "letter", exact=True)
     _name(row["key"], "letter.key")
     where = f"letter {row['key']}"
+    if fingerprint:
+        _name(row["panel_shape"], f"{where}.panel_shape", _SHAPE, nullable=True)
+        for f in ("packet_sha", "key_sha"):
+            _name(row[f], f"{where}.{f}", _SHA, nullable=True)
+        _keys(row["points_by_grader"], GRADERS, f"{where}.points_by_grader")
+        for g, ps in row["points_by_grader"].items():
+            if not isinstance(ps, list):
+                _fail(f"{where}.points_by_grader.{g}", "must be a list")
+            for p in ps:
+                _number(p, f"{where}.points_by_grader.{g}")
+        if not isinstance(row["problems_each"], list):
+            _fail(f"{where}.problems_each", "must be a list")
+        for each in row["problems_each"]:
+            _keys(each, lp.METRICS, f"{where}.problems_each", exact=True)
+            for metric, p in each.items():
+                _keys(p, EACH_KEYS, f"{where}.problems_each.{metric}", exact=True)
+                for f in EACH_KEYS:
+                    _number(p[f], f"{where}.problems_each.{metric}.{f}")
     _flag(row["relevant"], f"{where}.relevant", nullable=True)
     _name(row["status"], f"{where}.status", nullable=True)
     _flag(row["clean"], f"{where}.clean", nullable=True)
@@ -297,6 +344,66 @@ def _readd(rec: dict, tag: str, key: str) -> dict[str, list[str]]:
     return by_metric
 
 
+def _readd_graders(rec: dict, tag: str, key: str) -> dict[str, tuple[float, dict]]:
+    """D12 per grader: each grader's saved problem list must re-add to that grader's saved points.
+    Returns grader -> (points, by_metric)."""
+    out = {}
+    for g, issues in rec["issues_by_grader"].items():
+        try:
+            points, by_metric = lp.score(issues), lp.by_metric(issues)
+        except (KeyError, ValueError) as e:
+            raise CheckpointError(f"judge-{tag}.json's {key}: the scorer can't read grader {g}'s problem list "
+                                  f"({e})") from e
+        if points != rec["points_by_grader"].get(g):
+            raise CheckpointError(f"judge-{tag}.json's {key}: grader {g}'s problems give {points}, the file says "
+                                  f"{rec['points_by_grader'].get(g)}; scripts/letter_points.py has changed since it "
+                                  "was judged (D12)")
+        out[g] = (points, by_metric)
+    return out
+
+
+def _missed_by_graders(rec: dict) -> set[str]:
+    return {str(i["row"]) for issues in rec["issues_by_grader"].values() for i in lp.present(issues)
+            if i["metric"] == "missed_row"}
+
+
+def _mean_problems(problems: list[dict]) -> dict[str, dict]:
+    return {m: {f: _mean([p[m][f] for p in problems]) for f in PROBLEM_KEYS} for m in lp.METRICS}
+
+
+def _letter_fingerprint(key: str, recs: list[tuple], by_grader: dict[str, list[float]],
+                        problems: list[dict]) -> dict:
+    """One letter's fingerprint over its judgings. Averaged judgings must be repeats of the same input
+    under the answer key the letter is scored against, by the same panel shape; else refused."""
+    def tags(judging):
+        return "+".join(t for t, _ in judging)
+
+    shapes = {rec["panel_shape"] for _, rec in recs}
+    if len(shapes) > 1:
+        raise CheckpointError(f"{key}'s judgings have different panel shapes ({', '.join(sorted(shapes))}); an "
+                              "average is over judgings of one shape")
+    stale = [tags(j) for j, rec in recs if rec["key_current"] is not True]
+    if stale:
+        raise CheckpointError(f"{key} was judged under an older answer key than it is scored against (judging "
+                              f"{', '.join(stale)}): re-judge it under the current key (judge-noise plan step 6)")
+    if len({rec["key_sha"] for _, rec in recs}) > 1:
+        raise CheckpointError(f"{key}'s judgings were judged under different answer keys; an average is over "
+                              "repeats of the same input")
+    if len({rec["packet_sha"] for _, rec in recs}) > 1:
+        raise CheckpointError(f"{key}'s judgings saw different inputs (packet_sha differs); an average is over "
+                              "repeats of the same input")
+    rec = recs[0][1]
+    return {"panel_shape": rec["panel_shape"], "packet_sha": rec["packet_sha"], "key_sha": rec["key_sha"],
+            "points_by_grader": {g: by_grader[g] for g in GRADERS if g in by_grader},
+            "problems_each": [{m: {f: p[m][f] for f in EACH_KEYS} for m in lp.METRICS} for p in problems]}
+
+
+def answer_key_sha(letters: list[dict]) -> str:
+    """One hash of the answer keys a checkpoint's letters were judged under (each letter's key_sha)."""
+    pairs = sorted((r["key"], r["key_sha"]) for r in letters if r.get("key_sha"))
+    return hashlib.sha256(json.dumps(pairs).encode("utf-8")).hexdigest()
+
+
 def _problems(by_metric: dict[str, list[str]]) -> dict[str, dict]:
     out = {}
     for m in lp.METRICS:
@@ -347,7 +454,8 @@ def build_letters_checkpoint(existing: list[dict], *, run_meta: dict, judgings: 
                              kept: bool, note: str = "", verdict: str = "none", rule: str = "",
                              parent: str | None = None, aa_of: str | None = None, replaces: str | None = None,
                              allow_test: bool = False, created: str | None = None,
-                             given_by_hand: tuple | list = ()) -> dict:
+                             given_by_hand: tuple | list = (), estimator: str = "panel",
+                             allow_mixed_panel: bool = False) -> dict:
     """A `letters` checkpoint from a run's run.json, its judging(s) and its llm_usage rows.
 
     judgings: one list per judging (D11), each a list of (tag, judge-<tag>.json) halves.
@@ -355,10 +463,15 @@ def build_letters_checkpoint(existing: list[dict], *, run_meta: dict, judgings: 
     ads: letter_lab._v2_ads(), key -> {"side", "relevant", ...}.
     commit / thinking: what the run used; None / {} = unknown (D13: never today's values).
     given_by_hand: which of them the owner typed in (D13), not read from run.json.
+    estimator: panel (the adjudicated final answer) or ab-mean (the mean of graders A and B; judge-noise
+    plan D1). When every judge record has the per-grader fields (grading_panel's merge or v2-rescore),
+    the checkpoint is fingerprinted (judge-noise plan step 3); ab-mean needs them.
     Raises CheckpointError on every refusal of plan §3.1; builds every row from the allowlist."""
     bad = [h for h in given_by_hand if h not in HAND_SETTINGS]
     if bad:
         raise CheckpointError(f"given_by_hand: {bad} are not settings that can be typed in {HAND_SETTINGS}")
+    if estimator not in ESTIMATORS:
+        raise CheckpointError(f"estimator must be one of {ESTIMATORS}, not {estimator!r}")
     run_id = run_meta["run_id"]
     results = run_meta["results"]
     if not judgings:
@@ -379,6 +492,19 @@ def build_letters_checkpoint(existing: list[dict], *, run_meta: dict, judgings: 
         if stray:
             raise CheckpointError(f"judging {'+'.join(t for t, _ in judging)} covers {stray[0]}, which is not a "
                                   f"letter of {run_id}")
+
+    lacking = sorted({t for judging, j in zip(judgings, joined) for t, data in judging
+                      if any(not all(f in rec for f in GRADER_FIELDS) for rec in data.values())})
+    fingerprint = not lacking
+    if estimator == "ab-mean" and lacking:
+        raise CheckpointError(f"--estimator ab-mean needs each grader's own points in the judge file; "
+                              f"{', '.join(lacking)} has none: run `grading_panel.py v2-rescore {' '.join(lacking)}`")
+    if estimator == "panel":
+        odd = sorted({t for judging in judgings for t, data in judging
+                      if any(rec.get("estimator") == "ab-mean" for rec in data.values())})
+        if odd:
+            raise CheckpointError(f"{', '.join(odd)} was merged with --estimator ab-mean: it has no panel score; "
+                                  "give --estimator ab-mean")
 
     usage_by_run: dict[int, list[dict]] = {}
     for u in usage:
@@ -406,14 +532,32 @@ def build_letters_checkpoint(existing: list[dict], *, run_meta: dict, judgings: 
             "words": None, "stock_hits": None, "points": None, "points_each": [], "problems": {},
             "missed_row_ids": [], "checklist": {},
         }
+        if fingerprint:
+            row |= {"panel_shape": None, "packet_sha": None, "key_sha": None, "points_by_grader": {},
+                    "problems_each": []}
         if recs:
             each, problems, missed, checklists = [], [], set(), []
+            by_grader: dict[str, list[float]] = {}
             for judging, rec in recs:
                 tag = next(t for t, data in judging if key in data)
+                graders = _readd_graders(rec, tag, key) if fingerprint else {}
+                for g, (p, _) in graders.items():
+                    by_grader.setdefault(g, []).append(p)
+                if estimator == "ab-mean":
+                    if rec["panel_shape"] != "AB":
+                        raise CheckpointError(f"judge-{tag}.json's {key} has grader(s) {rec['panel_shape']} only; "
+                                              "the A/B mean needs graders A and B")
+                    problems.append(_mean_problems([_problems(bm) for _, bm in graders.values()]))
+                    each.append(_mean([p for p, _ in graders.values()]))
+                    missed |= _missed_by_graders(rec)
+                    checklists += list(rec["checklist_by_grader"].values())
+                    continue
                 problems.append(_problems(_readd(rec, tag, key)))
                 each.append(float(rec["points"]))
                 missed |= {str(m) for m in rec.get("missed_rows", [])}
                 checklists.append(rec.get("checklist", {}))
+            if fingerprint:
+                row |= _letter_fingerprint(key, recs, by_grader, problems)
             for f in ("words", "stock_hits"):  # code-set from the letter itself: the same in every judging
                 seen = {rec.get(f) for _, rec in recs}
                 if len(seen) != 1:
@@ -452,6 +596,14 @@ def build_letters_checkpoint(existing: list[dict], *, run_meta: dict, judgings: 
         "letters": letters,
         "measures": {},
     }
+    if fingerprint:
+        shapes = sorted({x["panel_shape"] for x in judged})
+        if len(shapes) > 1 and not allow_mixed_panel:
+            raise CheckpointError(f"the letters have different panel shapes ({', '.join(shapes)}): some were judged by "
+                                  "one grader only. Give --allow-mixed-panel to record each letter's shape")
+        cp["comparable"] |= {"estimator": estimator,
+                             "panel_shape": shapes[0] if len(shapes) == 1 else MIXED,
+                             "answer_key_sha": answer_key_sha(judged)}
     if aa_of is not None:
         _check_aa(cp, next(c for c in existing if c["id"] == aa_of))
     check_allowlist(cp)
@@ -461,10 +613,21 @@ def build_letters_checkpoint(existing: list[dict], *, run_meta: dict, judgings: 
 def _check_aa(cp: dict, orig: dict) -> None:
     """An A/A repeats `orig` with no change, so it must be comparable with it; and a judge-only A/A
     (the same run) must be a fresh judging, or every judge difference is 0 and the noise looks nil."""
-    for f in COMPARABLE_KEYS:
+    if fingerprinted(cp) != fingerprinted(orig):
+        raise CheckpointError(f"an A/A must match the checkpoint it repeats: one of them has a fingerprint "
+                              f"(judge-noise plan step 3) and {orig['id'] if fingerprinted(cp) else cp['id']} has none")
+    # Fingerprinted: the number of judgings may differ (judge-noise plan D3); T counts each side's.
+    # The answer keys are checked letter by letter (key_changes): a failed letter changes answer_key_sha.
+    fields = [f for f in COMPARABLE_KEYS + FINGERPRINT_KEYS
+              if not (fingerprinted(cp) and f in ("judgings", "answer_key_sha"))]
+    for f in fields:
         if cp["comparable"].get(f) != orig["comparable"].get(f):
             raise CheckpointError(f"an A/A must match the checkpoint it repeats: comparable.{f} is "
                                   f"{cp['comparable'].get(f)!r}, {orig['id']} has {orig['comparable'].get(f)!r}")
+    changed = key_changes(orig, cp)
+    if changed:
+        raise CheckpointError(f"an A/A must be judged under the same answer key as {orig['id']}; it differs for "
+                              f"{', '.join(changed)}")
     s, o = cp["settings"], orig["settings"]
     if s["run"] == o.get("run"):
         shared = {t for g in s["judge_tags"] for t in g} & {t for g in o.get("judge_tags", []) for t in g}
@@ -555,18 +718,38 @@ def _sd(values: list[float]) -> float | None:
     return (sum((v - m) ** 2 for v in values) / (len(values) - 1)) ** 0.5
 
 
-def check_comparable(a: dict, b: dict) -> None:
-    """§3.2: `comparable` must match exactly, else refuse and name the field."""
+def check_comparable(a: dict, b: dict, allow_unknown: bool = False) -> None:
+    """§3.2: `comparable` must match exactly, else refuse and name the field. Two fingerprinted
+    checkpoints (judge-noise plan step 3) may differ in judgings (D3: T counts each side's) and are
+    checked for the answer key ad by ad (key_changes). One fingerprinted and one not is refused unless
+    allow_unknown, which compares on the older fields only."""
     if a["kind"] != b["kind"]:
         raise CheckpointError(f"{a['id']} is a {a['kind']} checkpoint and {b['id']} a {b['kind']} one; "
                               "they can't be compared")
-    for f in COMPARABLE_KEYS:
+    fa, fb = fingerprinted(a), fingerprinted(b)
+    if a["kind"] == "letters" and fa != fb and not allow_unknown:
+        unknown = b if fa else a
+        raise CheckpointError(f"{a['id']} and {b['id']} are not comparable: {unknown['id']} has no fingerprint (made "
+                              "before judge-noise plan step 3, so how it was scored is unknown); give --allow-unknown "
+                              "to compare on the older fields only")
+    both = fa and fb
+    for f in COMPARABLE_KEYS + (FINGERPRINT_KEYS if both else ()):
+        if both and f in ("judgings", "answer_key_sha"):
+            continue
         x, y = a["comparable"].get(f), b["comparable"].get(f)
         if x != y:
             hint = (" (an average and a single judging mix two noise levels: judge the other side again and "
                     "average it, plan §3.5)") if f == "judgings" else ""
             raise CheckpointError(f"{a['id']} and {b['id']} are not comparable: comparable.{f} is {x!r} vs {y!r}"
                                   + hint)
+
+
+def key_changes(a: dict, b: dict) -> list[str]:
+    """Ads both fingerprinted checkpoints judged whose answer key (key_sha) differs."""
+    if not (fingerprinted(a) and fingerprinted(b)):
+        return []
+    ka = {r["key"]: r["key_sha"] for r in a["letters"] if r.get("key_sha")}
+    return sorted(r["key"] for r in b["letters"] if r.get("key_sha") and r["key"] in ka and ka[r["key"]] != r["key_sha"])
 
 
 def pair(a: dict, b: dict) -> dict:
@@ -756,9 +939,165 @@ def resolve_pair(checkpoints: list[dict], a_id: str, b_id: str | None = None) ->
     return by_id[b["parent"]], b
 
 
-def compare(checkpoints: list[dict], a: dict, b: dict, prices: dict) -> dict:
-    """Everything the compare report shows (§4), as numbers. Refuses on a `comparable` mismatch."""
-    check_comparable(a, b)
+# ---------------------------------------------------------------------------
+# The noise model for fingerprinted checkpoints (docs/judge-noise-plan.md § The decision rule):
+#   Var(d) = σ_w² (1/m_A + 1/m_B) + σ_j² (1/(m_A k_A) + 1/(m_B k_B)),  T = 2 √(Var(d) / n)
+# m = 1 writer draw a side (a checkpoint is one run), k = its judgings per letter. σ_j = the largest of
+# the pooled same-input repeat SD (every checkpoint's judgings of the same packet, pooled per letter)
+# and, for points under ab-mean, each side's own A/B-gap self-estimate. σ_w comes from a writer + judge
+# A/A; until there is one, judge measures are provisional (judge noise only).
+# ---------------------------------------------------------------------------
+BASE_FIELDS = ("set", "split", "judge", "scorer_sha256", "estimator")  # what makes two judgings' values alike
+GAIN, GREY, HARM = "gain", "grey", "harm"
+SIGN_FLIP_P = 0.05
+
+
+def _same_base(c: dict, comparable: dict) -> bool:
+    return (c["kind"] == "letters" and fingerprinted(c)
+            and all(c["comparable"].get(f) == comparable.get(f) for f in BASE_FIELDS))
+
+
+def _judging_value(row: dict, i: int, measure: str) -> float:
+    if measure == "points":
+        return row["points_each"][i]
+    metric, field = measure.split(".")
+    return row["problems_each"][i][metric][field]
+
+
+def repeat_sd(checkpoints: list[dict], comparable: dict, measure: str) -> tuple[float | None, int, int]:
+    """(pooled within-letter SD, its degrees of freedom, letters with a repeat): every judging of the
+    same letter with the same packet and panel shape, across every fingerprinted checkpoint scored
+    alike. A judging (its tags) in two checkpoints counts once; a replaced checkpoint not at all."""
+    gone, seen = _replaced(checkpoints), {}
+    for c in checkpoints:
+        if c["id"] in gone or not _same_base(c, comparable):
+            continue
+        for row in c["letters"]:
+            if row["points"] is None:
+                continue
+            for i, tags in enumerate(c["settings"]["judge_tags"]):
+                seen.setdefault((row["key"], tuple(tags)),
+                                ((row["key"], row["packet_sha"], row["panel_shape"]), _judging_value(row, i, measure)))
+    groups: dict[tuple, list[float]] = {}
+    for g, v in seen.values():
+        groups.setdefault(g, []).append(v)
+    ss, df, n = 0.0, 0, 0
+    for vs in groups.values():
+        if len(vs) > 1:
+            mu = sum(vs) / len(vs)
+            ss, df, n = ss + sum((v - mu) ** 2 for v in vs), df + len(vs) - 1, n + 1
+    return ((ss / df) ** 0.5 if df else None), df, n
+
+
+def self_estimate(cp: dict) -> tuple[float | None, int]:
+    """One checkpoint's own judge noise under ab-mean: √(mean (A − B)² / 4) over its letters and
+    judgings (the SD of an A/B mean if the graders are independent draws). (None, 0) without both."""
+    d = [x - y for r in cp["letters"] if r["points"] is not None
+         for x, y in zip(r["points_by_grader"].get("A", []), r["points_by_grader"].get("B", []))]
+    return ((sum(x * x for x in d) / len(d) / 4) ** 0.5, len(d)) if d else (None, 0)
+
+
+def noise_model(checkpoints: list[dict], a: dict, b: dict, prices: dict) -> dict:
+    """Everything pooled_noise needs for one fingerprinted comparison."""
+    comparable = a["comparable"]
+    writer = [p for p in aa_pairs(checkpoints) if p["kind"] == WRITER_JUDGE
+              and _same_base(p["aa"], comparable) and _same_base(p["of"], comparable)]
+    wp = writer[-1] if writer else None
+    wpairs = pair(wp["of"], wp["aa"])["pairs"] if wp else []
+    wref = None if wp is None else {"aa": wp["aa"]["id"], "of": wp["of"]["id"], "kind": WRITER_JUDGE,
+                                    "conservative": False, "n": len(wpairs),
+                                    "sd": {m: diff_stats(wpairs, m, prices)["sd"] for m, _ in MEASURES}}
+    ab = comparable.get("estimator") == "ab-mean"
+    return {
+        "k": (a["comparable"]["judgings"], b["comparable"]["judgings"]),
+        "repeat": {m: repeat_sd(checkpoints, comparable, m) for m, kind in MEASURES if kind == JUDGE},
+        "self": {c["id"]: self_estimate(c) for c in (a, b)} if ab else {},
+        "writer": wref,
+        "writer_k": (wp["of"]["comparable"]["judgings"], wp["aa"]["comparable"]["judgings"]) if wp else None,
+        "refs": {JUDGE: None, WRITER: wref},
+    }
+
+
+def pooled_noise(stats: dict, measure: str, model: dict) -> dict:
+    """A judge measure's noise label under the noise model (T counts both sides' judgings, D3)."""
+    out = {"label": NO_REF, "T": None, "s": None, "ref": None, "kind": None, "provisional": False,
+           "conservative": False, "model": "pooled", "sigma_j": None, "sigma_w": None}
+    sd = model["repeat"][measure][0]
+    parts = ([sd] if sd is not None else []) + (
+        [s for s, _ in model["self"].values() if s is not None] if measure == "points" else [])
+    if not stats["n"] or not parts:
+        return out
+    sj = max(parts)
+    out |= {"ref": "same-input repeats", "s": sj, "sigma_j": sj}
+    sw = None
+    s_d = model["writer"]["sd"].get(measure) if model["writer"] else None
+    if s_d is not None:
+        k1, k2 = model["writer_k"]
+        sw = math.sqrt(max(0.0, (s_d ** 2 - sj ** 2 * (1 / k1 + 1 / k2)) / 2))
+    ka, kb = model["k"]
+    var = 2 * (sw or 0.0) ** 2 + sj ** 2 * (1 / ka + 1 / kb)
+    if var <= 0:
+        return out  # nothing ever moved: no reference, never T = 0
+    t = 2 * math.sqrt(var / stats["n"])
+    return out | {"label": BEYOND if abs(stats["diff"]) > t else WITHIN, "T": t, "sigma_w": sw,
+                  "kind": JUDGE_ONLY if sw is None else WRITER_JUDGE, "provisional": sw is None}
+
+
+def sign_flip_p(diffs: list[float]) -> float | None:
+    """One-sided p of the paired differences' mean under random signs, counted exactly over all 2^n
+    sign patterns (no seed): the share whose sum is at least the observed one."""
+    if not diffs:
+        return None
+    scaled = [round(d * 10000) for d in diffs]
+    dist = {0: 1}
+    for x in scaled:
+        nxt: dict[int, int] = {}
+        for s, c in dist.items():
+            nxt[s + x] = nxt.get(s + x, 0) + c
+            nxt[s - x] = nxt.get(s - x, 0) + c
+        dist = nxt
+    obs = sum(scaled)
+    return sum(c for s, c in dist.items() if s >= obs) / 2 ** len(scaled)
+
+
+def _split_letters(cp: dict) -> list[str]:
+    """Judged letters whose graders gave different points in some judging (they rest on a split)."""
+    return sorted(r["key"] for r in cp["letters"] if r["points"] is not None and any(
+        x != y for x, y in zip(r["points_by_grader"].get("A", []), r["points_by_grader"].get("B", []))))
+
+
+def decision(cmp: dict) -> dict:
+    """The decision rule's zone on points over all paired ads (gain: B − A ≥ T, sign-flip p ≤ 0.05
+    and still above 0 with the biggest gain left out; harm: B − A ≤ −T; else grey), the relevant ads'
+    no-harm guard (B − A ≥ −T), and the letters resting on a split."""
+    out = {}
+    for g in ("all", "relevant"):
+        pairs = cmp["pairing"]["pairs"] if g == "all" else cmp["pairing"]["relevant"]
+        d = {k: y["points"] - x["points"] for k, x, y in pairs}
+        st = cmp["groups"][g]["points"]
+        top = max(d, key=lambda k: (d[k], k)) if d else None
+        out[g] = {"n": len(d), "diff": st["diff"], "T": st["noise"]["T"], "p": sign_flip_p(list(d.values())),
+                  "biggest": top, "without": (sum(d.values()) - d[top]) / (len(d) - 1) if len(d) > 1 else None}
+    a, r = out["all"], out["relevant"]
+    if a["T"] is None or a["diff"] is None:
+        zone = None
+    elif a["diff"] >= a["T"] and a["p"] <= SIGN_FLIP_P and a["without"] is not None and a["without"] > 0:
+        zone = GAIN
+    elif a["diff"] <= -a["T"]:
+        zone = HARM
+    else:
+        zone = GREY
+    guard = None if r["T"] is None or r["diff"] is None else r["diff"] >= -r["T"]
+    return {"zone": zone, "groups": out, "guard": guard,
+            "splits": {"a": _split_letters(cmp["a"]), "b": _split_letters(cmp["b"])}}
+
+
+def compare(checkpoints: list[dict], a: dict, b: dict, prices: dict, allow_unknown: bool = False,
+            allow_key_change: bool = False) -> dict:
+    """Everything the compare report shows (§4), as numbers. Refuses on a `comparable` mismatch, and
+    (fingerprinted) on an ad judged under a different answer key unless allow_key_change, which pairs
+    only the ads whose key is the same."""
+    check_comparable(a, b, allow_unknown)
     if a["kind"] == "measure":
         shared = [m for m in a["measures"] if m in b["measures"]]
         return {"kind": "measure", "a": a, "b": b,
@@ -768,16 +1107,31 @@ def compare(checkpoints: list[dict], a: dict, b: dict, prices: dict) -> dict:
                 "only_b": [m for m in b["measures"] if m not in a["measures"]],
                 "settings_diff": settings_diff(a, b)}
     pg = pair(a, b)
+    changed = key_changes(a, b)
+    if changed and not allow_key_change:
+        raise CheckpointError(f"{a['id']} and {b['id']} judged {len(changed)} ad(s) under different answer keys: "
+                              f"{', '.join(changed)}; give --allow-key-change to pair only the ads whose key is "
+                              "the same")
+    if changed:
+        pg["pairs"] = [p for p in pg["pairs"] if p[0] not in set(changed)]
+        pg["relevant"] = [p for p in pg["relevant"] if p[0] not in set(changed)]
+        pg["key_changed"] = changed
     refs = noise_refs(checkpoints, a["comparable"], prices)
+    model = noise_model(checkpoints, a, b, prices) if fingerprinted(a) and fingerprinted(b) else None
     groups = {}
     for name, pairs in (("all", pg["pairs"]), ("relevant", pg["relevant"])):
         groups[name] = {}
-        for m, _ in MEASURES:
+        for m, kind in MEASURES:
             st = diff_stats(pairs, m, prices)
-            groups[name][m] = st | {"noise": noise(st, m, refs)}
-    return {"kind": "letters", "a": a, "b": b, "pairing": pg, "refs": refs, "groups": groups,
-            "tasks": task_table(pg["pairs"], prices), "settings_diff": settings_diff(a, b),
-            "price_changes": price_changes([a, b], prices)}
+            nz = (noise(st, m, refs) if model is None else
+                  pooled_noise(st, m, model) if kind == JUDGE else noise(st, m, model["refs"]))
+            groups[name][m] = st | {"noise": nz}
+    out = {"kind": "letters", "a": a, "b": b, "pairing": pg, "refs": refs, "groups": groups,
+           "tasks": task_table(pg["pairs"], prices), "settings_diff": settings_diff(a, b),
+           "price_changes": price_changes([a, b], prices)}
+    if model is not None:
+        out |= {"model": model, "decision": decision(out)}
+    return out
 
 
 # ---------------------------------------------------------------------------
@@ -827,7 +1181,10 @@ def footnotes(noises: list[dict]) -> list[str]:
     out = []
     prov = next((nz for nz in noises if nz["provisional"]), None)
     cons = next((nz for nz in noises if nz["conservative"]), None)
-    if prov:
+    if prov and prov.get("model") == "pooled":
+        out.append(f"{PROVISIONAL_MARK} provisional: judge noise only (same-input repeats and each side's A/B gaps); "
+                   "writer noise is not measured yet (it needs a writer + judge repeat, judge-noise plan step 7).")
+    elif prov:
         out.append(f"{PROVISIONAL_MARK} provisional: judge noise only, writer noise not included "
                    f"(reference {prov['ref']}, the same letters judged again).")
     if cons:
@@ -880,7 +1237,46 @@ def render_headline(cmp: dict) -> list[str]:
             lines.append(f"| {MEASURE_NAMES[m] if g == 'all' else ''} | {GROUP_NAMES[g]} {st['n']} | "
                          f"{fmt(m, st['a'])} | {fmt(m, st['b'])} | {fmt(m, st['diff'], True)} | "
                          f"{noise_cell(st['noise'], m)} | {st['up']} / {st['same']} / {st['down']} |")
-    return lines + footnotes(noises)
+    lines += footnotes(noises)
+    return lines + (_decision_lines(cmp) if "decision" in cmp else [])
+
+
+ZONE_TEXT = {GAIN: "gain", GREY: "grey: neither a gain nor a harm", HARM: "harm"}
+
+
+def _decision_lines(cmp: dict) -> list[str]:
+    """The decision rule on points (judge-noise plan § The decision rule), under the headline."""
+    dc, model = cmp["decision"], cmp["model"]
+    a, r = dc["groups"]["all"], dc["groups"]["relevant"]
+
+    def p(v):
+        return DASH if v is None else f"{v:.3f}"
+
+    lines = ["", "### Decision zone (points, all paired ads)", ""]
+    if dc["zone"] is None:
+        lines.append("No zone: points have no noise reference yet.")
+    else:
+        lines.append(f"Zone: **{ZONE_TEXT[dc['zone']]}**. All {a['n']} ads: B − A {fmt('points', a['diff'], True)}, "
+                     f"T {fmt('points', a['T'])}; one-sided sign-flip p {p(a['p'])}; without the biggest gain "
+                     f"(`{a['biggest']}`) {fmt('points', a['without'], True)}.")
+    if dc["guard"] is not None:
+        lines.append(f"Relevant guard ({r['n']} ads, B − A ≥ −T): **{'holds' if dc['guard'] else 'fails'}** "
+                     f"(B − A {fmt('points', r['diff'], True)}, T {fmt('points', r['T'])}).")
+    nz = cmp["groups"]["all"]["points"]["noise"]
+    sd, df, n = model["repeat"]["points"]
+    parts = ([f"same-input repeats {sd:.3f} ({df} df over {n} letters)"] if sd is not None else []) + [
+        f"{cid}'s A/B gaps {s:.3f} ({k} judged letters)" for cid, (s, k) in model["self"].items() if s is not None]
+    if nz["sigma_j"] is not None:
+        sw = (f"σ_w {nz['sigma_w']:.3f} (from {model['writer']['aa']} vs {model['writer']['of']})"
+              if nz["sigma_w"] is not None else "σ_w not measured yet (provisional: judge noise only)")
+        ka, kb = model["k"]
+        lines.append(f"Noise: σ_j {nz['sigma_j']:.3f}, the largest of {'; '.join(parts)}. {sw}. Judgings per "
+                     f"letter: A {ka}, B {kb}.")
+    for side, cp in (("a", cmp["a"]), ("b", cmp["b"])):
+        ks = dc["splits"][side]
+        lines.append(f"Resting on a split in {cp['id']} (graders A and B gave different points): "
+                     + (", ".join(f"`{k}`" for k in ks) if ks else "none") + ".")
+    return lines
 
 
 def _setting_cells(cp: dict) -> dict[str, str]:
@@ -928,9 +1324,23 @@ def _what_changed(cmp: dict) -> list[str]:
         x, y = ca.get(f, "not used"), cb.get(f, "not used")
         lines.append(f"| {f} | {x} | {y} | {'yes' if x != y else ''} |")
     c = a["comparable"]
-    lines += ["", f"Comparable (must match, and does): set `{c.get('set')}`, split `{c.get('split')}`, judge "
-              f"`{c.get('judge')}`, scorer `{(c.get('scorer_sha256') or '')[:12]}`, {c.get('judgings')} judging(s) "
-              "per letter."]
+    if "model" in cmp:
+        changed = cmp["pairing"].get("key_changed", [])
+        lines += ["", f"Comparable (must match, and does): set `{c.get('set')}`, split `{c.get('split')}`, judge "
+                  f"`{c.get('judge')}`, scorer `{(c.get('scorer_sha256') or '')[:12]}`, estimator "
+                  f"`{c.get('estimator')}`, panel `{c.get('panel_shape')}`. Judgings per letter: A "
+                  f"{c.get('judgings')}, B {b['comparable'].get('judgings')} (they may differ; T counts both). "
+                  "Answer keys: " + ("the same for every paired ad." if not changed else
+                                     f"different for {', '.join(f'`{k}`' for k in changed)}, left out "
+                                     "(--allow-key-change).")]
+    else:
+        lines += ["", f"Comparable (must match, and does): set `{c.get('set')}`, split `{c.get('split')}`, judge "
+                  f"`{c.get('judge')}`, scorer `{(c.get('scorer_sha256') or '')[:12]}`, {c.get('judgings')} judging(s) "
+                  "per letter."]
+        unknown = [x["id"] for x in (a, b) if not fingerprinted(x)]
+        if len(unknown) == 1:
+            lines.append(f"{unknown[0]} has no fingerprint (made before judge-noise plan step 3): compared on the "
+                         "fields above only (--allow-unknown), with the older noise reference.")
     vertex = _vertex_lines([a, b])
     if vertex:
         lines += [""] + vertex
@@ -1044,7 +1454,9 @@ def _left_out_section(cmp: dict, prices: dict) -> list[str]:
             f"- No draft on one side (a failed letter), not paired: {keys(pg['failed'])}",
             f"- Relevant on one side only (in *all*, not in *relevant*): {keys(pg['relevant_disagree'])}",
             f"- Cost at today's prices unknown (a model today's table doesn't list), left out of that row: "
-            f"{keys(unpriced)}"]
+            f"{keys(unpriced)}"] + (
+        [f"- Judged under different answer keys, not paired (--allow-key-change): {keys(pg['key_changed'])}"]
+        if "key_changed" in pg else [])
 
 
 def _ref_line(ref: dict | None, what: str, missing: str) -> str:
@@ -1058,6 +1470,24 @@ def _ref_line(ref: dict | None, what: str, missing: str) -> str:
 
 def _how_to_read(cmp: dict) -> list[str]:
     refs = cmp["refs"]
+    if "model" in cmp:
+        return ["## 7. How to read this", "",
+                "- **Judge measures (points, problems): T = 2 × √(Var ÷ n)**, with Var = 2 σ_w² + σ_j² (1/k_A + 1/k_B) "
+                "(judge-noise plan § The decision rule). k = each side's judgings per letter, n = the paired ads in "
+                "the row. σ_j is the largest of the pooled SD of every same-input repeat (the same letter, packet "
+                "and panel shape judged again, across every checkpoint scored the same way) and, for points under "
+                "`ab-mean`, each side's own A/B-gap estimate. σ_w (writer noise) comes from a writer + judge repeat; "
+                "without one the label is provisional.",
+                _ref_line(cmp["model"]["writer"], "Writer measures (cost, time, drafts)",
+                          "no noise reference yet: that needs a writer + judge repeat (new letters written with the "
+                          "same settings), such as E3's control arm."),
+                "- **The zone** (points, all paired ads): gain = B − A ≥ T, one-sided sign-flip p ≤ 0.05 and the "
+                "mean still above 0 with the biggest gain left out; harm = B − A ≤ −T; grey = anything else. The "
+                "relevant ads are a no-harm guard (B − A ≥ −T on them).",
+                "- A measure that never moved (σ = 0) shows *no noise reference yet*, never T = 0.",
+                "- **No conclusion from one letter.** The per-letter table says where to look; the means decide.",
+                "- Cost at today's prices is recomputed from each letter's tokens with `client.PRICES` (thinking "
+                "billed as output, cached input at the cached price); *as recorded* is what was logged at the time."]
     return ["## 7. How to read this", "",
             "- **Noise threshold T = 2 × s ÷ √n.** s is how much each letter's number moved between two "
             "checkpoints that should match (a repeat check, A/A); n is the number of paired ads in the row. "

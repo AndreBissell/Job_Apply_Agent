@@ -1218,3 +1218,284 @@ def test_a_resumed_run_keeps_its_first_settings_and_marks_a_change():
     meta = copy.deepcopy(new)
     lab._merge_run_settings(meta, {"results": []})  # a run started before D13: its first letters are unknown
     assert meta == {}
+
+
+# ---------------------------------------------------------------------------
+# The fingerprint and the noise model (docs/judge-noise-plan.md step 3)
+# ---------------------------------------------------------------------------
+def _sha(text):
+    import hashlib
+    return hashlib.sha256(text.encode()).hexdigest()
+
+
+def _fp(data, *, b_extra=(("weak_example", "low"),), packet="p1", key="k1", shape="AB", current=True, skip=()):
+    """judge records as grading_panel's merge writes them since step 2: grader A = the panel's issues,
+    grader B = them plus b_extra. skip: ads left without the per-grader fields."""
+    for k, rec in data.items():
+        if k in skip:
+            continue
+        by = {"A": list(rec["issues"])}
+        if shape == "AB":
+            by["B"] = list(rec["issues"]) + _issues(*b_extra)
+        rec |= {"panel_shape": shape, "packet_sha": _sha(packet + k), "key_sha": _sha(key + k),
+                "key_current": current, "issues_by_grader": by,
+                "points_by_grader": {g: lp.score(i) for g, i in by.items()},
+                "checklist_by_grader": {g: {"D2a": "Y", "D4b": "N" if g == "A" else "Y"} for g in by},
+                "estimator": "panel"}
+    return data
+
+
+def test_the_fingerprint_keys_are_pinned():
+    """Added on purpose with judge-noise plan step 3; the older sets above stay as they were."""
+    assert ec.FINGERPRINT_KEYS == ("estimator", "panel_shape", "answer_key_sha")
+    assert ec.LETTER_FINGERPRINT_KEYS == ("panel_shape", "packet_sha", "key_sha", "points_by_grader", "problems_each")
+    assert ec.ESTIMATORS == ("panel", "ab-mean")
+
+
+def test_a_fingerprinted_checkpoint_carries_its_fields_and_no_text():
+    cp = _build(judgings=[[("v1-dev", _fp(_judging()))]])
+    c = cp["comparable"]
+    assert c["estimator"] == "panel" and c["panel_shape"] == "AB" and ec._SHA.fullmatch(c["answer_key_sha"])
+    row = _row(cp, "acme-dev")
+    assert row["packet_sha"] == _sha("p1acme-dev") and row["key_sha"] == _sha("k1acme-dev")
+    assert row["points_by_grader"] == {"A": [9.4], "B": [8.9]} and row["points"] == 9.4  # panel = A here
+    assert row["problems_each"] == [{m: {"n": v["n"], "lost": v["lost"]} for m, v in row["problems"].items()}]
+    assert list(row)[:len(ec.LETTER_KEYS)] == list(ec.LETTER_KEYS)
+    assert MARKER not in ec.dumps(cp)
+    ec.check_allowlist(cp)
+    plain = _build()  # judge files without the per-grader fields: no fingerprint, as before step 3
+    assert not ec.fingerprinted(plain) and set(_row(plain, "acme-dev")) == set(ec.LETTER_KEYS)
+
+
+@pytest.mark.parametrize("mutate", [
+    lambda cp: cp["comparable"].pop("answer_key_sha"),                       # all three or none
+    lambda cp: cp["comparable"].update(estimator="the A/B mean"),
+    lambda cp: cp["letters"][0].update(packet_sha="Dear Acme"),
+    lambda cp: cp["letters"][0]["points_by_grader"].update(C=[1.0]),
+    lambda cp: cp["letters"][0]["problems_each"][0]["generic"].update(quote="x"),
+    lambda cp: cp["letters"][0].pop("problems_each"),
+])
+def test_the_privacy_guard_checks_the_fingerprint_fields(mutate):
+    cp = _build(judgings=[[("v1-dev", _fp(_judging()))]])
+    mutate(cp)
+    with pytest.raises(ec.CheckpointError, match="privacy guard"):
+        ec.check_allowlist(cp)
+
+
+def test_ab_mean_scores_the_graders_mean_and_re_adds_each_grader():
+    cp = _build(judgings=[[("v1-dev", _fp(_judging()))], [("v1-again", _fp(_judging(), b_extra=()))]],
+                estimator="ab-mean")
+    assert cp["comparable"]["estimator"] == "ab-mean" and cp["comparable"]["judgings"] == 2
+    row = _row(cp, "acme-dev")
+    # judging 1: A 9.4 (generic high), B 8.9 (+ a weak example, low): 9.15; judging 2: A = B = 9.4
+    assert row["points_each"] == [9.15, 9.4] and row["points"] == 9.275
+    assert row["points_by_grader"] == {"A": [9.4, 9.4], "B": [8.9, 9.4]}
+    assert row["problems_each"][0]["weak_example"] == {"n": 0.5, "lost": 0.25}
+    assert row["problems_each"][0]["generic"] == {"n": 1.0, "lost": 0.6}
+    assert row["problems"]["weak_example"]["n"] == 0.25 and row["problems"]["generic"]["lost"] == 0.6
+    assert row["checklist"] == {"D2a": "Y", "D4b": "mixed"}  # A says N, B says Y
+    assert _row(cp, "logico-ops")["missed_row_ids"] == ["R3"]  # from both graders' issues
+
+
+def test_ab_mean_needs_the_per_grader_fields_and_both_graders():
+    with pytest.raises(ec.CheckpointError, match="v2-rescore v1-dev"):
+        _build(estimator="ab-mean")
+    with pytest.raises(ec.CheckpointError, match="needs graders A and B"):
+        _build(judgings=[[("v1-dev", _fp(_judging(), shape="A"))]], estimator="ab-mean")
+    ab_only = _fp(_judging())
+    for rec in ab_only.values():
+        rec["estimator"] = "ab-mean"
+    with pytest.raises(ec.CheckpointError, match="no panel score"):
+        _build(judgings=[[("v1-dev", ab_only)]])
+
+
+def test_a_grader_whose_problems_no_longer_re_add_is_refused():
+    data = _fp(_judging())
+    data["acme-dev"]["points_by_grader"]["B"] = 9.0
+    with pytest.raises(ec.CheckpointError, match="grader B's problems give 8.9, the file says 9.0"):
+        _build(judgings=[[("v1-dev", data)]], estimator="ab-mean")
+
+
+def test_mixed_panel_shapes_are_refused_unless_allowed_and_then_kept_per_letter():
+    half_a = _fp({k: v for k, v in _judging().items() if k == "acme-dev"}, shape="A")
+    half_b = _fp({k: v for k, v in _judging().items() if k != "acme-dev"})
+    with pytest.raises(ec.CheckpointError, match="--allow-mixed-panel"):
+        _build(judgings=[[("cal", half_a), ("check", half_b)]])
+    cp = _build(judgings=[[("cal", half_a), ("check", half_b)]], allow_mixed_panel=True)
+    assert cp["comparable"]["panel_shape"] == "mixed"
+    assert _row(cp, "acme-dev")["panel_shape"] == "A" and _row(cp, "logico-ops")["panel_shape"] == "AB"
+
+
+@pytest.mark.parametrize("second, why", [
+    (lambda: _fp(_judging(), packet="p2"), "saw different inputs"),
+    (lambda: _fp(_judging(), packet="p2", key="k2"), "different answer keys"),
+    (lambda: _fp(_judging(), current=False), "older answer key"),
+    (lambda: _fp(_judging(), shape="A"), "different panel shapes"),
+])
+def test_an_average_is_over_repeats_of_the_same_input_under_the_current_key(second, why):
+    with pytest.raises(ec.CheckpointError, match=why):
+        _build(judgings=[[("v1-dev", _fp(_judging()))], [("v1-again", second())]])
+
+
+# Hand-made fingerprinted checkpoints. X: two letters judged three times (ab-mean); Y: new letters
+# judged once. X's repeats: k1 7.5 / 7 / 8.5, k2 6 / 6.5 / 5.5 -> pooled SD sqrt(1.6667 / 4) = 0.6455.
+def _fpl(key, a, b, *, packet, key_sha="k", relevant=True):
+    row = _letter(key, None, relevant=relevant)
+    each = [round((x + y) / 2, 4) for x, y in zip(a, b)]
+    probs = [{m: {"n": 0, "lost": 0.0} for m in lp.METRICS} for _ in each]
+    return row | {"points": round(sum(each) / len(each), 4), "points_each": each, "problems": _problems_row(),
+                  "panel_shape": "AB", "packet_sha": _sha(packet + key), "key_sha": _sha(key_sha + key),
+                  "points_by_grader": {"A": list(a), "B": list(b)}, "problems_each": probs}
+
+
+def _fpcp(cid, letters, *, judgings, run="r1", tags=None, aa_of=None, parent=None, kept=True, estimator="ab-mean"):
+    plain = [{k: v for k, v in r.items() if k in ec.LETTER_KEYS} for r in letters]
+    cp = _cp(cid, plain, run=run, judgings=judgings, tags=tags, aa_of=aa_of, parent=parent, kept=kept)
+    cp["letters"] = letters
+    cp["comparable"] |= {"estimator": estimator, "panel_shape": "AB", "answer_key_sha": ec.answer_key_sha(letters)}
+    ec.check_allowlist(cp)
+    return cp
+
+
+X = _fpcp("c5", [_fpl("k1", [8, 7, 8], [7, 7, 9], packet="x"), _fpl("k2", [6, 6, 6], [6, 7, 5], packet="x")],
+          judgings=3, tags=[["r1"], ["r2"], ["r3"]])
+Y = _fpcp("c6", [_fpl("k1", [9], [9], packet="y"), _fpl("k2", [7], [6], packet="y")], judgings=1, run="r9",
+          tags=[["arm"]], parent="c5")
+
+
+def test_the_noise_model_on_hand_worked_numbers():
+    cmp = ec.compare([A, X, Y], X, Y, PRICES)  # 3 judgings against 1: allowed when both are fingerprinted (D3)
+    model = cmp["model"]
+    sd, df, n = model["repeat"]["points"]
+    assert sd == pytest.approx((1.66667 / 4) ** 0.5, abs=1e-4) and df == 4 and n == 2
+    assert model["self"]["c5"][0] == pytest.approx((4 / 6 / 4) ** 0.5) and model["self"]["c6"][0] == pytest.approx(0.125 ** 0.5)
+    nz = cmp["groups"]["all"]["points"]["noise"]
+    # sigma_j = the largest (0.6455); Var = 0.41667 * (1/3 + 1/1); T = 2 * sqrt(Var / 2)
+    assert nz["sigma_j"] == pytest.approx(0.6455, abs=1e-4) and nz["sigma_w"] is None and nz["provisional"]
+    assert nz["T"] == pytest.approx(2 * (0.416667 * (1 / 3 + 1) / 2) ** 0.5, abs=1e-4)
+    assert cmp["groups"]["all"]["points"]["diff"] == pytest.approx((9 - 7.6667 + 6.5 - 6) / 2, abs=1e-4)
+    assert nz["label"] == ec.WITHIN
+
+
+def test_a_judging_in_two_checkpoints_counts_once_and_a_new_repeat_of_the_same_input_adds():
+    again = _fpcp("c7", X["letters"], judgings=3, tags=X["settings"]["judge_tags"], kept=False)
+    assert ec.repeat_sd([X, again], X["comparable"], "points") == ec.repeat_sd([X], X["comparable"], "points")
+    more = _fpcp("c7", [_fpl("k1", [10], [10], packet="x")], judgings=1, tags=[["r4"]], kept=False)
+    assert ec.repeat_sd([X, more], X["comparable"], "points")[1] == 5  # k1 now has 4 judgings
+    other = _fpcp("c7", [_fpl("k1", [10], [10], packet="z")], judgings=1, tags=[["r4"]], kept=False)
+    assert ec.repeat_sd([X, other], X["comparable"], "points")[1] == 4  # another input: never pooled
+    panel = _fpcp("c7", [_fpl("k1", [10], [10], packet="x")], judgings=1, tags=[["r4"]], kept=False,
+                  estimator="panel")
+    assert ec.repeat_sd([X, panel], X["comparable"], "points")[1] == 4  # scored another way: never pooled
+
+
+def test_writer_noise_comes_from_a_writer_and_judge_repeat():
+    w = _fpcp("c6", [_fpl("k1", [9], [8], packet="w"), _fpl("k2", [5], [5], packet="w")], judgings=1, run="r8",
+              tags=[["wa"]], aa_of="c5", parent="c5", kept=False)
+    y = _fpcp("c7", Y["letters"], judgings=1, run="r9", tags=[["arm"]], parent="c5")
+    cmp = ec.compare([X, w, y], X, y, PRICES)
+    nz = cmp["groups"]["all"]["points"]["noise"]
+    s_d = ec._sd([8.5 - 7.6667, 5 - 6])
+    sj = nz["sigma_j"]
+    assert nz["sigma_w"] == pytest.approx(max(0.0, (s_d ** 2 - sj ** 2 * (1 / 3 + 1)) / 2) ** 0.5, abs=1e-6)
+    assert not nz["provisional"] and nz["kind"] == ec.WRITER_JUDGE
+
+
+def test_an_unfingerprinted_side_is_refused_unless_allowed():
+    with pytest.raises(ec.CheckpointError, match="c0 has no fingerprint"):
+        ec.compare([A, X], A, X, PRICES)
+    a3 = _cp("c0", _letters([8, 7, 9, 6]), judgings=3)
+    cmp = ec.compare([a3, X], a3, X, PRICES, allow_unknown=True)
+    assert "model" not in cmp  # compared on the older fields, with the older noise reference
+    md = ec.render_compare(cmp, PRICES)
+    assert "c0 has no fingerprint (made before judge-noise plan step 3)" in md and "Decision zone" not in md
+    with pytest.raises(ec.CheckpointError, match="comparable.judgings"):  # the older rules hold
+        ec.compare([A, X], A, X, PRICES, allow_unknown=True)
+
+
+def test_a_changed_answer_key_is_refused_and_named_or_left_out_when_allowed():
+    y = _fpcp("c6", [_fpl("k1", [9], [9], packet="y", key_sha="new"), _fpl("k2", [7], [6], packet="y")],
+              judgings=1, run="r9", tags=[["arm"]], parent="c5")
+    assert ec.key_changes(X, y) == ["k1"]
+    with pytest.raises(ec.CheckpointError, match="different answer keys: k1;"):
+        ec.compare([X, y], X, y, PRICES)
+    cmp = ec.compare([X, y], X, y, PRICES, allow_key_change=True)
+    assert [k for k, _, _ in cmp["pairing"]["pairs"]] == ["k2"] and cmp["pairing"]["key_changed"] == ["k1"]
+    md = ec.render_compare(cmp, PRICES)
+    assert "- Judged under different answer keys, not paired (--allow-key-change): `k1`" in md
+    assert "Answer keys: different for `k1`, left out (--allow-key-change)." in md
+
+
+def test_sign_flip_p_counts_every_sign_pattern():
+    assert ec.sign_flip_p([1.0, 1.0, 1.0]) == 1 / 8
+    assert ec.sign_flip_p([1.0, -1.0]) == 3 / 4
+    assert ec.sign_flip_p([0.5, 0.25, -0.25]) == 3 / 8  # sums >= 0.5: (+,+,-), (+,+,+)... counted exactly
+    assert ec.sign_flip_p([]) is None
+
+
+def _zone_cps(diffs, rel=True):
+    keys = [f"k{i}" for i in range(len(diffs))]
+    xa = [_fpl(k, [5], [5], packet="x", relevant=rel) for k in keys]
+    xb = [_fpl(k, [5 + d], [5 + d], packet="y", relevant=rel) for k, d in zip(keys, diffs)]
+    # a repeat of the control so there is judge noise: each letter 5 then 5.2
+    rep = [_fpl(k, [5.2], [5.2], packet="x", relevant=rel) for k in keys]
+    a = _fpcp("c5", xa, judgings=1, tags=[["r1"]])
+    aa = _fpcp("c6", rep, judgings=1, tags=[["r2"]], aa_of="c5", parent="c5", kept=False)
+    b = _fpcp("c7", xb, judgings=1, run="r9", tags=[["arm"]], parent="c5")
+    return ec.compare([a, aa, b], a, b, PRICES)
+
+
+def test_the_zone_reads_gain_grey_and_harm():
+    gain = _zone_cps([0.5] * 8)
+    t = gain["decision"]["groups"]["all"]["T"]
+    # sigma_j = the SD of each letter's two judgings 5 and 5.2 (0.1414); Var = 0.02 * (1/1 + 1/1)
+    assert t == pytest.approx(2 * (0.02 * 2 / 8) ** 0.5)
+    assert gain["decision"]["zone"] == ec.GAIN and gain["decision"]["guard"] is True
+    assert gain["decision"]["groups"]["all"]["p"] == 1 / 2 ** 8
+    one_letter = _zone_cps([4.0] + [-0.02] * 7)  # the mean clears T on one letter only
+    assert one_letter["decision"]["groups"]["all"]["without"] < 0 and one_letter["decision"]["zone"] == ec.GREY
+    harm = _zone_cps([-0.5] * 8)
+    assert harm["decision"]["zone"] == ec.HARM and harm["decision"]["guard"] is False
+    md = ec.render_compare(gain, PRICES)
+    assert "Zone: **gain**. All 8 ads: B − A +0.50" in md and "Relevant guard (8 ads, B − A ≥ −T): **holds**" in md
+
+
+def test_letters_resting_on_a_split_are_listed():
+    cmp = ec.compare([A, X, Y], X, Y, PRICES)
+    assert cmp["decision"]["splits"] == {"a": ["k1", "k2"], "b": ["k2"]}
+    assert "Resting on a split in c6 (graders A and B gave different points): `k2`." in ec.render_compare(cmp, PRICES)
+
+
+def test_a_fingerprinted_aa_may_differ_in_judgings_but_not_in_answer_key():
+    one = _build(judgings=[[("v1-dev", _fp(_judging()))], [("v1-again", _fp(_judging()))]], estimator="ab-mean")
+    aa = _build([one], judgings=[[("v1-third", _fp(_judging()))]], estimator="ab-mean", aa_of="c0", kept=False)
+    assert aa["comparable"]["judgings"] == 1 and aa["aa_of"] == "c0"
+    with pytest.raises(ec.CheckpointError, match="same answer key as c0"):
+        _build([one], judgings=[[("v1-third", _fp(_judging(), key="k2"))]], estimator="ab-mean", aa_of="c0",
+               kept=False)
+
+
+def test_reports_without_a_fingerprint_are_byte_for_byte_what_they_were():
+    """The compare and history reports of the older checkpoints, as rendered by the code before step 3."""
+    import hashlib
+    md = _report([A, AA, B], A, B)
+    assert hashlib.sha256(md.encode()).hexdigest() == "9656464a6e571fd9a196f2c44ddc68bec2b25bbef86dac29ec6f95f6d68210fe"
+    hist = ec.render_history([A, AA, B], PRICES)
+    assert hashlib.sha256(hist.encode()).hexdigest() == "ee577867f306ea9a4266771e5dc67fcd7f302cab97b5ec346df1f17fff805904"
+
+
+def test_the_commands_take_the_estimator_and_the_allow_flags(v2, capsys):
+    for tag in ("v1-dev", "v1-again"):
+        path = v2 / "runs" / RUN / f"judge-{tag}.json"
+        path.write_text(json.dumps(_fp(json.loads(path.read_text(encoding="utf-8")))), encoding="utf-8")
+    assert _cmd("checkpoint", RUN, "--judge", "v1-dev", "--judge", "v1-again", "--experiment", "baseline",
+                "--kept", "--estimator", "ab-mean") == 0
+    out = capsys.readouterr().out
+    assert "scored ab-mean, panel AB, answer keys" in out
+    assert _cmd("checkpoint", RUN, "--judge", "v1-dev", "--experiment", "baseline", "--kept") == 0
+    assert _cmd("compare", "c0", "c1") == 1  # ab-mean against panel: not comparable
+    assert "comparable.estimator" in capsys.readouterr().out
+    parsed = lab.build_parser().parse_args(["compare", "c0", "c1", "--allow-unknown", "--allow-key-change"])
+    assert parsed.allow_unknown and parsed.allow_key_change
+    parsed = lab.build_parser().parse_args(["checkpoint", RUN, "--experiment", "x", "--kept", "--allow-mixed-panel"])
+    assert parsed.allow_mixed_panel and parsed.estimator == "panel"
