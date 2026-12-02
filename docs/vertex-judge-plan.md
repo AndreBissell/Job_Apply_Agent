@@ -217,3 +217,6 @@ back to v1 on the CLI (their scores don't compare, so switching back means using
   project is a different one, which is why the Cloud Quotas API looked disabled; it doesn't affect
   Vertex calls.) Next: resubmit on or after **2026-12-04**; experiments keep using judge v1 on the CLI
   meanwhile. If refused again: the Anthropic API directly (same model, real money) or stay on v1.
+- 2026-12-02: **quota denied again** (owner). Vertex Opus is parked: the code stays, and it can be tried
+  again if a quota is granted later. Experiments move to a Gemini 4 Neon judge on the trial credits
+  (docs/neon-judge-plan.md), with v1 on the CLI for checkpoints.
