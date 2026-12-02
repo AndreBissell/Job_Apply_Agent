@@ -16,8 +16,11 @@ during a task, never a pass/fail verdict. **Opus (judge v1) stays the only pass 
   stretches as "supported". The Neon HIGH retry is not run.
 - **Owner's decision (decision 10):** Hydrogen is kept as a **screening judge** with guardrails; Opus
   (v1, CLI) is the pass/fail word. Frozen as `evals/results/v2/judge-hydrogen-v1.json` (hashes only).
-- **Next (step 4b):** `hydrogen-rep-2`, a second Hydrogen judging of dev-agent-v1 (~$5, owner's
-  go-ahead given), to measure Hydrogen's own run-to-run noise. Then the noise numbers go in step 4b.
+- **Step 4b.2 done:** `hydrogen-rep-2` ($4.17) measured Hydrogen's noise. Its split mean moved +0.13
+  (Opus ≤0.02), almost all from one letter whose untrue / high-row findings came and went. **Gemini spend
+  so far: about $14.01.**
+- **Next: the owner confirms** step 4b.2's suggested screen reading (A+B screens; under ~0.3 is no signal;
+  one or two letters carrying a change is no signal). Then Hydrogen is ready to use during the next task.
 - The owner's uncommitted judge-noise work (CLAUDE.md, docs/judge-noise-plan.md, checkpoints.jsonl,
   eval_checkpoints.py, letter_lab.py, test_eval_checkpoints.py, future_work/…, plans/,
   dev-agent-think-med.md) is NOT part of this task: never stage or edit it. Stage only this task's hunks.
@@ -423,6 +426,33 @@ letters (22 calls) and nothing twice.
    - Measured in memory against `hydrogen-rep-1` (not with `letter_lab.py noise`, which writes c6's
      `noise-dev-agent-v1.md`): the split-mean difference, the per-letter difference of the A+B means, and
      how often a letter moves by more than 1 point. This sets the "no signal" line of guardrail 5.
+
+   **Result (2026-12-02): DONE. $4.17**, 34 calls all first time, 112 s a call on average (328 s at most),
+   `--judge hydrogen-v1` matched; `v2-check` valid; merged ab-mean (mean 7.78, rep-1 7.65). Opus beside it
+   is c6's three v1 judgings (3 pairs), the same letters:
+
+   | between two judgings | split mean moves | letter moves (mean / median / max) | letters moving >1 |
+   |---|---|---|---|
+   | **Hydrogen A+B** (rep-1 vs rep-2) | **+0.13** | 0.49 / 0.30 / **2.90** | 1 of 17 |
+   | Opus A+B (3 pairs) | −0.01 to −0.02 | 0.35–0.44 / 0.25–0.38 / 1.00–1.50 | 0–1 |
+   | Hydrogen one grader (A, B) | −0.05, **+0.30** | 0.62, 0.46 / 0.25, 0.00 / 4.30, 1.50 | 3, 3 |
+   | Opus one grader (6 pairs) | −0.12 to +0.10 | 0.31–0.56 / 0.00–0.50 / 1.00–2.00 | 0–2 |
+
+   - **Mostly like Opus, with rare big swings.** Of the +0.13, almost all is one letter (seek-95260505,
+     5.45 → 8.35; the owner gives it 5.2). In rep-1 grader A caught its untrue claim (one of Hydrogen's 3
+     catches) and both graders marked the high row R4 missed; in rep-2 neither did. Without that letter the
+     other 16 moved −0.05. So Hydrogen's points jump when an untrue or high missed-row finding comes and
+     goes, which is guardrail 1's blind spot showing up as noise.
+   - **Flags that flip between runs** (letters out of 17): generic 5 (A) and 2 (B), against Opus's ~1;
+     weak example 1 / 1, mix-up 1 / 0, missed rows 0.2–0.3 per letter (Opus 0.1–0.2). Hydrogen's generic
+     flag is the least stable; read it loosely.
+   - **What this means for a screen** (Claude's suggestion, for the owner to confirm; until then guardrail 5's
+     agreed ~0.5 stands):
+     - Use **A+B screens**: one grader moved the mean by 0.30 on its own.
+     - On an A+B screen, a mean change under **~0.3** (about twice the +0.13 measured) is no signal.
+     - Read the per-letter changes too: if one or two letters carry the change, it is no signal; a real
+       change moves most letters a little the same way.
+     - One pair is a rough estimate; each later screen that repeats a baseline sharpens it.
 3. **The working rhythm** during a task (replaces step 7's Neon rhythm):
    - Each change to try: one Hydrogen screen of the task's dev run (`v2-run <tag> --backend gemini --model
      gemini-4-hydrogen --judge hydrogen-v1`, ab-mean merge), compared with `hydrogen-rep-1/-2`. A note in the
@@ -483,7 +513,7 @@ If kept:
 - [x] Step 4: `hydrogen-rep-1` (and `neon-rep-1` if needed) judged and measured per grader; the owner's
       choice recorded (decisions 9–10: neither passes; Hydrogen kept as a screening judge).
 - [x] Step 4b.1: `judge-hydrogen-v1.json` frozen and committed.
-- [ ] Step 4b.2: `hydrogen-rep-2` judged; Hydrogen's noise in this plan.
+- [x] Step 4b.2: `hydrogen-rep-2` judged; Hydrogen's noise in this plan.
 - [ ] CLAUDE.md "Now" + PROGRESS.md say how judging works now (Hydrogen screens, Opus decides).
 - ~~Three calibration judgings done, the step-5 numbers here~~ / ~~Neon baseline checkpoint~~: not run
   (v0.5, no Gemini pass judge).
@@ -564,3 +594,8 @@ The Claude CLI judge (v1) has no deadline.
   pass judge; the Neon HIGH retry is not run. **Hydrogen is kept as a screening judge** during tasks and
   **Opus (v1) stays the only pass/fail judge** (decision 10). Frozen `judge-hydrogen-v1.json` (step 4b.1;
   free). Next: `hydrogen-rep-2` to measure Hydrogen's noise (~$5, owner's go-ahead).
+- 2026-12-02: **step 4b.2 done** (owner's go-ahead): `hydrogen-rep-2`, 34 calls, $4.17. Hydrogen's split mean
+  moved +0.13 between two judgings (Opus ≤0.02); without one letter whose untrue / high-row findings came
+  and went, −0.05. Generic flags flip on 2–5 letters (Opus ~1). Suggested: A+B screens only, under ~0.3 is
+  no signal, a change carried by one or two letters is no signal (owner to confirm). **Gemini spend so far
+  about $14.01.**
