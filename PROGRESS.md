@@ -5,6 +5,16 @@ one block per milestone.
 
 ---
 
+## 2026-12-02 — Judges on trial credits: Hydrogen as a screening judge; c6 baseline — DONE
+
+- Branch `vertex-judge-test`. Plans `docs/vertex-judge-plan.md`, `docs/neon-judge-plan.md` (v0.5), `docs/judge-noise-plan.md` (steps 5–6).
+- `grading_panel.py v2-run` gained `--backend vertex` (Claude Opus on Vertex AI; built, parked: quota denied) and `--backend gemini` with `--model gemini-4-hydrogen` (`4d6da53`, `4601f44`, `28bb6ec`). Every test uses a fake client; no test makes a paid call.
+- Neither Gemini model passed the judge bar: untrue claims caught on 25% (Hydrogen) and 33% (Neon MEDIUM) of the owner's flagged letters vs Opus 89%. Owner's decision: Hydrogen is a **screening judge** during tasks, frozen as `hydrogen-v1`; Opus (v1) stays the only pass/fail judge (`1ac5b52`). Its noise was measured with a second judging: split mean moved +0.13 (Opus ≤0.02), mostly one letter (`54d3c69`).
+- Judge noise steps 5–6: answer key v2 (6 ads changed), the 6 letters re-judged, baseline **c6** replaces c5 (7.34 points); checkpoints accept a re-judge under today's key (`fc1deaf`).
+- Gemini judging spend ~$14 (estimated; Cloud Billing is the authority). Tests: pytest 2371 (2330 before the gemini backend).
+
+---
+
 ## 2026-11-24 — Private-data guard: git hooks block private data — DONE (owner's manual check passed)
 
 - Branch `ai-files-fix`. Plan `docs/private-data-guard-plan.md` (D1–D8). `31cc4de`.

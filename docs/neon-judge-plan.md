@@ -24,8 +24,8 @@ during a task, never a pass/fail verdict. **Opus (judge v1) stays the only pass 
 - The owner's uncommitted judge-noise work (CLAUDE.md, docs/judge-noise-plan.md, checkpoints.jsonl,
   eval_checkpoints.py, letter_lab.py, test_eval_checkpoints.py, future_work/…, plans/,
   dev-agent-think-med.md) is NOT part of this task: never stage or edit it. Stage only this task's hunks.
-- Vertex Opus stays parked until its quota (docs/vertex-judge-plan.md). CLAUDE.md's "Now" should say how
-  judging works now; it holds the owner's uncommitted edits, so the owner updates it (or asks).
+- Vertex Opus stays parked until its quota (docs/vertex-judge-plan.md). CLAUDE.md ("Now" and the eval/judge
+  rules) and PROGRESS.md say how judging works now (`fc1deaf` committed the judge-noise work on this branch).
 - Waiting on the owner meanwhile: Cloud Billing check (about $10 should show against the trial credits).
 
 ## Goal
@@ -514,7 +514,7 @@ If kept:
       choice recorded (decisions 9–10: neither passes; Hydrogen kept as a screening judge).
 - [x] Step 4b.1: `judge-hydrogen-v1.json` frozen and committed.
 - [x] Step 4b.2: `hydrogen-rep-2` judged; Hydrogen's noise in this plan.
-- [ ] CLAUDE.md "Now" + PROGRESS.md say how judging works now (Hydrogen screens, Opus decides).
+- [x] CLAUDE.md "Now" + PROGRESS.md say how judging works now (Hydrogen screens, Opus decides).
 - ~~Three calibration judgings done, the step-5 numbers here~~ / ~~Neon baseline checkpoint~~: not run
   (v0.5, no Gemini pass judge).
 - [ ] End-of-trial Opus judging done and compared with c6.

@@ -2,8 +2,8 @@
 
 **Status:** v0.1, steps 0–4 DONE 2026-11-26 (free: code and data, no paid call); committed 2026-12-01.
 Steps 5–6 DONE 2026-12-01 (6 rows changed, re-judged): baseline is now **c6** (replaces c5).
-Next: step 5 (the owner's answer-key review), then the paid steps 6–7. Every step waits for the
-owner's go-ahead; paid steps say so.
+Next: step 7, the paid writer-noise run, which needs the `replay` tool (not built). Every step waits for
+the owner's go-ahead; paid steps say so.
 
 **Where it fits:** issue I0 ("measurement noise blocks every score experiment") in
 [optimisation-map.md](optimisation-map.md), before E3. It sharpens the noise label of the checkpoint
