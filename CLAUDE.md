@@ -42,8 +42,8 @@ Overview: README.md. Architecture: docs/ARCHITECTURE.md. DB design: docs/databas
   OpenAI gpt-5-mini (a dormant fallback) shuts down 2026-12-11. Any eval judging with Claude
   through Vertex AI (grading_panel's planned `vertex` backend, not built) spends trial credits,
   so it must finish before 2026-12-30; the Claude CLI judge (v1) has no deadline.
-- **Judge noise** (docs/judge-noise-plan.md): steps 0–4 done (free); next is step 5, the
-  owner's answer-key review, then the paid writer-noise run (step 7).
+- **Judge noise** (docs/judge-noise-plan.md): steps 0–6 done (key review 2026-12-01: 6 rows changed,
+  re-judged); next is the paid writer-noise run (step 7), needing the `replay` tool (not built).
 
 Open manual checks (the owner drives them; each list is at the end of its plan):
 - Letter rewrite + letter date — docs/letter-rewrite-plan.md
@@ -402,7 +402,7 @@ start; scripts that touch a DB need it run first.
 - After each finished experiment: `letter_lab.py checkpoint --set v2 <run> --judge <tag>
   --experiment E# --kept|--not-kept [--verdict pass|fail --rule "..."]` (halves joined with a
   comma; `--judge` twice = averaged), then `compare --set v2 cN [cM]` and `history --set v2`
-  (docs/experiment-checkpoints-plan.md). Baseline is c5 (corrected answer key, 3 judgings);
+  (docs/experiment-checkpoints-plan.md). Baseline is c6 (answer key v2 of 2026-12-01, 3 judgings; replaces c5);
   `letter_lab.py noise --set v2 <run>` reports judge noise (docs/judge-noise-plan.md).
 - Writer rules must target a general failure, not particular dev letters.
 - The real profile is frozen as of 2026-10-20. Strong fit = score 85+ and no must-have gap

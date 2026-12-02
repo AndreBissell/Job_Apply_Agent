@@ -1,6 +1,7 @@
 # Judge noise and noise limits: plan (branch `cost_perform_analysis`)
 
 **Status:** v0.1, steps 0–4 DONE 2026-11-26 (free: code and data, no paid call); committed 2026-12-01.
+Steps 5–6 DONE 2026-12-01 (6 rows changed, re-judged): baseline is now **c6** (replaces c5).
 Next: step 5 (the owner's answer-key review), then the paid steps 6–7. Every step waits for the
 owner's go-ahead; paid steps say so.
 
@@ -320,7 +321,7 @@ first real `compare` is E3 arm A against c5.
   `compare` uses (0.305, or 0.471 if D1 is no).
 - **Done:** `noise` and `compare b` print the step 1 numbers, and `git diff` shows one added line.
 
-### Step 5. Answer-key review. Free (owner time, about an hour)
+### Step 5. Answer-key review. Free (owner time, about an hour). DONE 2026-12-01
 
 Before **any** paid judging. A key change after step 7 would mean re-judging arm A's letters too.
 
@@ -341,7 +342,7 @@ Before **any** paid judging. A key change after step 7 would mean re-judging arm
 - **Done:** a Decision log entry per row (kept / changed, one line, ids only), and
   `eval_reference.py verify` passes.
 
-### Step 6. Re-judge the changed baseline letters. **PAID**, only if step 5 changed the key
+### Step 6. Re-judge the changed baseline letters. **PAID**, only if step 5 changed the key. DONE 2026-12-01
 
 - **Measures:** those m letters judged 3 times under the new key, so baseline **b** keeps 3
   judgings per letter. A new checkpoint replaces b.
@@ -541,3 +542,28 @@ The existing `compare-c0-c2/c3/c4.md` pair old-key with new-key judgings. They s
     - c5's commit and thinking are typed in as c0's.
   - 34 tests added (2164 → 2198); none changed or weakened.
   - Next: step 5, the owner's answer-key review.
+- **2026-12-01. Step 5 done (owner, in chat).** 13 rows. Rule as on 2026-11-05: supported = every part
+  backed, partial = some parts, gap = none.
+  - Already decided on 2026-11-04/05, kept: `94890841` R5 and R10, `95260505` R4, `95220951` R8, `95158567` R5.
+  - Kept, with a no-change note: `95220951` R6 (key right; the split is about the letter's wording, so it went
+    to future_work/grading-standard-next-version.md item 4) and `95084704` R6 (the thesis was individual work).
+  - Changed (6 ads): `95110025` R6 and `95085104` R6 (pointers only, stay supported); `95205206` R3 (pointer
+    swapped, stays supported); `95219353` R6 partial -> supported (the ad accepts an equivalent);
+    `95256463` R4 and `95140202` R4 partial -> gap (no part backed).
+  - Recorded the usual way (`inputs.json`, `propose`, `decide`); freeze lifted on purpose (backup
+    `evals/work/v2/reference.bak-20261201/`), `build` and `verify` re-run. Only those 6 rows changed: supported
+    153 -> 154, partial 125 -> 122, gap 99 -> 101, must_cover 106 -> 104, M2 weight base 635 -> 629.
+  - Step 6 (owner: "run the next stage"): panels `key2-rep-1..3`, the 6 letters, graders A + B, ab-mean
+    (36 judge calls, no Gemini).
+- **2026-12-01. Step 6 done.** Panels `key2-rep-1..3` (6 letters × A + B, 36 judge calls, no Gemini, no
+  failure). Checkpoint **c6** = `dev-agent-v1`, judgings `rep-N,key2-rep-N` (N = 1..3), ab-mean, kept,
+  `--replaces c5`, parent c0, commit and thinking typed in as c5's. Points 7.29 -> **7.34** (all 17), 7.30 ->
+  7.28 (relevant 10). Per changed letter: `95256463` +1.33 (R4 now a gap, no longer missed); `95110025` R6 and
+  `95085104` R6 are still missed in every judging (the key is right, the letters don't address them); the
+  other four moved -0.41 to +0.38, within one letter's judge noise.
+  - Tooling found on the way: the saved `key_current` flag is set at merge time, so the rep-1..3 records still
+    said "current" for the 6 changed ads, and `v2-rescore` (rightly) refuses because their points rebuild
+    differently. `letter_lab.py checkpoint` now hashes today's key per ad (`_current_key_sha`): a record whose
+    `key_sha` differs is stale whatever its flag says, and a re-judge joined after it with a comma replaces it,
+    recorded in `settings.rejudged` (eval_checkpoints `_is_current` / `_join`; allowlisted, 12 tests added,
+    the pinned SETTINGS_KEYS test updated on purpose, none weakened).

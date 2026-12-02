@@ -37,6 +37,13 @@ it needs a calibration run, the probes, and a check on letters neither side has 
      an instruction for the video) is likely still filler in the letter.
    - Owner: "it's wanted".
 
+4. **Missed row, §4.1: when does a partial headline row count as addressed?** `seek-95220951` R6 is a coin flip
+   (judge-noise plan F6: 6 of 10 grader answers say addressed). The key is right (owner, 2026-12-01, step 5): one
+   part of the row is backed, the other is not. The graders split on whether the letter's words name the backed
+   part closely enough, in the ad's own terms, to address the row.
+   - A worked example of a partial row addressed and one not addressed would likely settle it.
+   - `seek-94890841` R5 is the other coin flip (F6); its key was already kept on 2026-11-05.
+
 ## Not a standard change, but found in the same review
 
 - `v2-agreement` checks untrue per letter, so a judge-only untrue flag on a letter the owner also flagged never shows
