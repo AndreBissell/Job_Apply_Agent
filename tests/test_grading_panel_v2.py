@@ -974,6 +974,196 @@ def test_judge_v1_still_matches_the_committed_standard_and_instructions():
     assert set(v1) == set(gp.JUDGE_VERSION)
 
 
+# --- the vertex backend (docs/vertex-judge-plan.md): Claude Opus on Vertex AI, paid, never really called -------
+
+from types import SimpleNamespace  # noqa: E402
+
+import anthropic  # noqa: E402
+import httpx2  # noqa: E402
+
+USAGE = SimpleNamespace(input_tokens=1000, cache_creation_input_tokens=20000, cache_read_input_tokens=0,
+                        output_tokens=15000)
+
+
+def message(text='{"ok": 1}', stop_reason="end_turn", model=None, category=None, usage=USAGE):
+    return SimpleNamespace(model=model or gp.JUDGE_MODEL, stop_reason=stop_reason, usage=usage,
+                           content=[SimpleNamespace(type="thinking", thinking=""), SimpleNamespace(type="text", text=text)],
+                           stop_details=SimpleNamespace(category=category) if category else None, _request_id="req_1")
+
+
+class FakeVertex:
+    """Stands in for AnthropicVertex: records each request's keyword arguments, answers with `reply`
+    (a message, or an exception to raise)."""
+
+    def __init__(self, reply):
+        self.reply, self.requests = reply, []
+        self.messages = self
+
+    def stream(self, **kw):
+        self.requests.append(kw)
+        reply = self.reply
+
+        class Stream:
+            def __enter__(self):
+                if isinstance(reply, Exception):
+                    raise reply
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+            def get_final_message(self):
+                return reply
+        return Stream()
+
+
+@pytest.fixture
+def vertex(monkeypatch):
+    def use(reply):
+        fake = FakeVertex(reply)
+        monkeypatch.setattr(gp, "_vertex", fake)
+        return fake
+    return use
+
+
+def http_error(cls, status):
+    return cls("from the fake", response=httpx2.Response(status, request=httpx2.Request("POST", "https://example.com")),
+               body=None)
+
+
+def test_the_prompt_is_sent_as_blocks_that_join_back_to_the_same_text(lab):
+    pack(only=["acme-dev"])
+    lid, m = sorted(mapping().items())[0]
+    packet = (gp.PANELS / "t1" / "packets" / f"{lid}.md").read_text(encoding="utf-8")
+    examples = gp.examples_block({"k1": "A worked reading.", "k2": "Another."}, skip=None)
+    for ex, n in ((examples, 3), (None, 2)):
+        prompt = gp.judge_prompt("grade", packet, lid, m["job"], None, ex)
+        blocks = gp.prompt_blocks(prompt)
+        assert "".join(b["text"] for b in blocks) == prompt and len(blocks) == n  # the judge reads the same words
+        assert blocks[0]["text"].startswith("# The grading standard") and blocks[-1]["text"].startswith(gp.PACKET_HEADING)
+        assert all(b["cache_control"] == {"type": "ephemeral"} for b in blocks[:-1]) and "cache_control" not in blocks[-1]
+        assert not ex or blocks[1]["text"].startswith(gp.EXAMPLES_HEADING)
+
+
+def test_the_vertex_judge_sends_the_judge_s_text_at_effort_high_held_to_the_schema(vertex):
+    fake = vertex(message())
+    answer_, facts = gp.run_vertex("the prompt", {"type": "object"})
+    kw = fake.requests[0]
+    assert kw["model"] == gp.JUDGE_MODEL == "claude-opus-5-5" and kw["system"] == gp.JUDGE_SYSTEM
+    assert kw["output_config"] == {"effort": "high", "format": {"type": "json_schema", "schema": {"type": "object"}}}
+    assert [b["text"] for b in kw["messages"][0]["content"]] == ["the prompt"] and kw["messages"][0]["role"] == "user"
+    assert not {"tools", "thinking", "fallbacks", "temperature"} & set(kw)  # no tools, the model's own thinking, no other model
+    assert answer_ == {"ok": 1} and facts["models_used"] == [gp.JUDGE_MODEL] and facts["request_id"] == "req_1"
+    assert facts["tokens"] == vars(USAGE)
+    assert facts["usd"] == round((1000 * 4 + 20000 * 5 + 15000 * 20) / 1e6, 4) == 0.404
+
+
+def test_the_cost_counts_each_kind_of_token_at_its_price():
+    def one_m(field):
+        return SimpleNamespace(**{f: 1_000_000 if f == field else 0 for f in gp.TOKEN_FIELDS})
+    assert gp.vertex_cost(one_m("input_tokens")) == 4.0
+    assert gp.vertex_cost(one_m("output_tokens")) == 20.0
+    assert gp.vertex_cost(one_m("cache_creation_input_tokens")) == 5.0
+    assert gp.vertex_cost(one_m("cache_read_input_tokens")) == 0.2
+
+
+@pytest.mark.parametrize("reply, match", [
+    (message(stop_reason="refusal", category="cyber"), r"refused \(cyber\)"),
+    (message(stop_reason="max_tokens"), "stopped early: max_tokens"),
+    (message(model="claude-sonnet-5-5"), "answered by claude-sonnet-5-5"),
+    (message(text="not json"), "not JSON"),
+    (message(text="[1, 2]"), "no structured answer"),
+])
+def test_a_vertex_judge_without_a_usable_answer_raises_and_still_counts_its_cost(vertex, reply, match):
+    vertex(reply)
+    with pytest.raises(gp.JudgeError, match=match) as e:
+        gp.run_vertex("p", {})
+    assert not isinstance(e.value, gp.StopRun) and e.value.usd == pytest.approx(0.404)
+
+
+@pytest.mark.parametrize("error, stops", [
+    (http_error(anthropic.BadRequestError, 400), True),  # e.g. a schema Vertex won't take: every judge would fail
+    (http_error(anthropic.PermissionDeniedError, 403), True),  # the model isn't enabled for the project
+    (http_error(anthropic.NotFoundError, 404), True),
+    (http_error(anthropic.RateLimitError, 429), False),  # after the SDK's own retries: a fresh judge later
+    (http_error(anthropic.InternalServerError, 500), False),
+    (anthropic.APIConnectionError(request=httpx2.Request("POST", "https://example.com")), False),
+])
+def test_a_refused_request_stops_the_run_and_a_passing_failure_does_not(vertex, error, stops):
+    vertex(error)
+    with pytest.raises(gp.JudgeError) as e:
+        gp.run_vertex("p", {})
+    assert isinstance(e.value, gp.StopRun) is stops and e.value.usd == 0
+
+
+def vertex_args(max_usd=30.0, judge=None, graders=("A", "B")):
+    return argparse.Namespace(**{**vars(run_args(graders=graders, judge=judge)), "backend": "vertex", "max_usd": max_usd})
+
+
+def paid_backend(usd, fail=None):
+    """A vertex-shaped fake backend: each call costs `usd`; `fail` (a JudgeError) is raised instead of answering."""
+    def backend(prompt, schema):
+        backend.calls.append(prompt)
+        if fail is not None:
+            raise fail
+        lid = next(iter(schema["properties"]["letters"]["properties"]))
+        return {"standard": gp.STANDARD_TAG, "letters": {lid: answer()}}, {"seconds": 1, "usd": usd,
+                                                                            "models_used": [gp.JUDGE_MODEL]}
+    backend.calls = []
+    return backend
+
+
+def test_a_vertex_run_records_its_judge_and_cost_in_each_answer(runner, monkeypatch, capsys):
+    pack(only=["acme-dev"])
+    backend = paid_backend(0.4)
+    monkeypatch.setitem(gp.BACKENDS, "vertex", backend)
+    assert gp.cmd_v2_run(vertex_args()) == 0 and len(backend.calls) == 4
+    out = capsys.readouterr().out
+    assert "vertex `claude-opus-5-5`, effort high, SDK anthropic " in out and "Spend cap $30.00" in out
+    assert "Spent about $1.60" in out
+    lid = sorted(mapping())[0]
+    j = json.loads((gp.PANELS / "t1" / "answers" / "A" / f"{lid}.json").read_text(encoding="utf-8"))["judge"]
+    assert (j["backend"], j["cli_version"], j["usd"]) == ("vertex", f"anthropic {anthropic.__version__}", 0.4)
+    gp.cmd_v2_check(argparse.Namespace(tag="t1", graders=list(gp.GRADERS)))  # the rest of the pipeline reads it as is
+
+
+def test_the_spend_cap_stops_new_judges(runner, monkeypatch, capsys):
+    pack(only=["acme-dev"])
+    backend = paid_backend(10.0)
+    monkeypatch.setitem(gp.BACKENDS, "vertex", backend)
+    assert gp.cmd_v2_run(vertex_args(max_usd=15)) == 1
+    assert len(backend.calls) == 2  # $10, then $20: the cap is reached, the last two never start
+    out = capsys.readouterr().out
+    assert "Stopped: the --max-usd cap (about $20.00 spent of $15.00)" in out and "Spent about $20.00" in out
+
+
+def test_a_failed_paid_call_counts_toward_the_cap(runner, monkeypatch, capsys):
+    pack(only=["acme-dev"])
+    backend = paid_backend(0, fail=gp.JudgeError("refused (cyber)", usd=20.0))
+    monkeypatch.setitem(gp.BACKENDS, "vertex", backend)
+    assert gp.cmd_v2_run(vertex_args(max_usd=15)) == 1 and len(backend.calls) == 1  # no second try past the cap
+    assert "Stopped: the --max-usd cap" in capsys.readouterr().out
+
+
+def test_a_refused_vertex_request_stops_the_run(runner, monkeypatch, capsys):
+    pack(only=["acme-dev"])
+    backend = paid_backend(0, fail=gp.StopRun("Vertex refused the request (PermissionDeniedError): not enabled"))
+    monkeypatch.setitem(gp.BACKENDS, "vertex", backend)
+    assert gp.cmd_v2_run(vertex_args()) == 1 and len(backend.calls) == 1
+    assert "Stopped: Vertex refused the request" in capsys.readouterr().out
+
+
+def test_a_vertex_judge_is_never_judge_v1_but_can_be_frozen_itself(runner, monkeypatch, capsys):
+    pack(only=["acme-dev"])
+    pin()  # the CLI judge, frozen as v9
+    monkeypatch.setitem(gp.BACKENDS, "vertex", paid_backend(0.4))
+    with pytest.raises(SystemExit, match="(?s)not judge v9.*backend: frozen 'claude-cli', now 'vertex'"):
+        gp.cmd_v2_run(vertex_args(judge="v9"))
+    pin("v9-vertex", backend="vertex", cli_version=gp.backend_version("vertex"))
+    assert gp.cmd_v2_run(vertex_args(judge="v9-vertex", graders=("A",))) == 0
+    assert "Judge v9-vertex: every field matches the frozen version" in capsys.readouterr().out
+
+
 # --- untrue flag by flag (v2-agreement; reported, not gated) --------------------------------------
 
 def test_quotes_match_on_containment_or_most_of_the_shorter_one_s_words():

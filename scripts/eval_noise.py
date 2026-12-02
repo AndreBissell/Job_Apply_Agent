@@ -239,7 +239,8 @@ def load_records(gp, run: str, judgings: list[tuple[str, list[str]]], relevant: 
 
 
 def load_usage(gp, run: str, judgings: list[tuple[str, list[str]]]) -> dict[str, dict]:
-    """judging -> judge calls with their recorded seconds and notional USD (claude-cli's own count)."""
+    """judging -> judge calls with their recorded seconds and USD: claude-cli's notional count, or a
+    vertex judge's estimated spend."""
     out = {}
     for name, tags in judgings:
         calls = {"grader": [], "adjudicator": []}
@@ -252,7 +253,8 @@ def load_usage(gp, run: str, judgings: list[tuple[str, list[str]]]) -> dict[str,
                 for stage, p in paths:
                     if p.exists():
                         j = json.loads(p.read_text(encoding="utf-8")).get("judge") or {}
-                        calls[stage].append((float(j.get("seconds") or 0), float(j.get("notional_usd") or 0)))
+                        usd = j.get("usd", j.get("notional_usd"))  # vertex: estimated real spend; CLI: notional
+                        calls[stage].append((float(j.get("seconds") or 0), float(usd or 0)))
         out[name] = {stage: {"calls": len(c), "seconds_mean": round(st.mean(x for x, _ in c), 1) if c else None,
                              "usd": round(sum(u for _, u in c), 2)} for stage, c in calls.items()}
     return out

@@ -371,6 +371,17 @@ def test_the_loader_rebuilds_the_merge_and_no_text_reaches_the_records_or_the_re
     assert res["rebuild"] == [] and en.headline(res)[-1].endswith("all 6")
 
 
+def test_a_vertex_judge_s_estimated_spend_is_counted_like_the_cli_s_notional_cost(panel):
+    """A vertex answer records `usd` (estimated real spend) where the CLI recorded `notional_usd`."""
+    _judge_panel("p1", 1, single=True)
+    for f in (gp.PANELS / "p1" / "answers" / "A").glob("L*.json"):
+        data = json.loads(f.read_text(encoding="utf-8"))
+        data["judge"] = {**{k: v for k, v in data["judge"].items() if k != "notional_usd"}, "backend": "vertex",
+                         "usd": 1.25}
+        f.write_text(json.dumps(data), encoding="utf-8")
+    assert en.load_usage(gp, RUN, [("j1", ["p1"])])["j1"]["grader"] == {"calls": 2, "seconds_mean": 90.0, "usd": 2.5}
+
+
 def test_the_loader_refuses_a_split_with_no_ruling(panel):
     _judge_panel("p1", 1, b_r2="N")
     lid = next(lid for lid, m in json.loads((gp.PANELS / "p1" / "key" / "letters.json").read_text(encoding="utf-8")).items()
