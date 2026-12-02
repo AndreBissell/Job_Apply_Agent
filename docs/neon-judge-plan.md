@@ -5,8 +5,11 @@ Status: DRAFT v0.1 (2026-12-02), for the owner's review.
 ## Goal
 
 Remove the judging bottleneck for the next four weeks. Judge every experiment with **Gemini 4 Neon** on
-Vertex AI, paid from the Google trial credits (about $350 left, ending **2026-12-30**), instead of with
-the Claude CLI judge, which uses about half a subscription session per judging.
+Vertex AI, paid from the Google trial credits, instead of with the Claude CLI judge, which uses about
+half a subscription session per judging. The credits are about **A$330** (roughly US$210–220 at ~0.65;
+check the rate) and end **2026-12-30**.
+
+All $ figures in this plan are **US dollars** (Google's prices are in USD) unless marked A$.
 
 The owner's split (2026-12-02):
 - **Neon = task-to-task feedback.** Every experiment gets a Neon judging.
@@ -45,11 +48,13 @@ are never compared with v1's.
 - **Checkpoints need no change.** `checkpoint --frozen-judge <name>` already checks against
   `judge-<name>.json`, and `compare` refuses across judges. So Neon checkpoints and v1 checkpoints can't
   be mixed by mistake.
-- **Cost estimate.** v1's prompt is ~25k tokens and its answer ~5k tokens plus thinking. At Neon's
-  reported prices that is about **$0.30–0.40 per call, $10–14 per judging** (34 calls). Neon's real
-  thinking length is unknown until the smoke test.
-- **The credits pay for both judging and letter writing.** A dev writer run (17 letters) is about $4,
-  so an experiment costs about $14–18 with its Neon judging.
+- **Cost estimate.** v1's prompt is ~25k tokens and its answer ~5k tokens plus thinking. Input and the
+  answer are about $0.15 a call at Neon's reported prices; thinking is the part that varies.
+  - At HIGH: about **$0.30–0.40 per call, $10–14 per judging** (34 calls).
+  - At MEDIUM: a guess of **$6–9 per judging**.
+  - Neon's real thinking length at each level is unknown until the smoke test.
+- **The credits pay for both judging and letter writing.** A dev writer run (17 letters) is about $4.
+  With $150 for Neon, about $60–70 is left for writer runs (~15 runs).
 - **Self-preference risk.** The letters are written by Gemini 3.1 Pro. Judges tend to favour their own
   model family's writing. That's why the calibration compares Neon with Opus letter by letter, and
   every finished implementation is confirmed by Opus.
@@ -74,8 +79,13 @@ are never compared with v1's.
 ## Decisions for the owner
 
 1. **Name.** Recommended: `neon-v1` (file `evals/results/v2/judge-neon-v1.json`, backend `gemini`).
-2. **Thinking level.** Recommended: **HIGH**. It is Neon's default and matches v1's `effort high`.
-   XHIGH would cost more and wouldn't be tried later as a fix: the level is fixed before calibration.
+2. **Thinking level.** Recommended (owner's suggestion, 2026-12-02): **MEDIUM**. Neon is the
+   between-checkpoints judge, so it needs to be consistent and cheap more than it needs to be the best;
+   every finished implementation is still confirmed by Opus. MEDIUM should cut cost and time.
+   - The smoke test (step 3) measures MEDIUM against HIGH on the same letter before calibration starts.
+   - The level is fixed **before** calibration. Agreed now, in advance: if MEDIUM fails the decision-4
+     bar, calibration is run once more at HIGH. Nothing else is changed, and XHIGH is never tried.
+   - The level goes into the judge's version record (`effort`), so a change shows as drift.
 3. **Caching.** Recommended: **implicit caching only**. Gemini caches repeated prompt starts by itself,
    so this needs no code; each answer file records the cached token count. Explicit context caches add
    storage costs and code for a saving of about $0.07 a call.
@@ -89,8 +99,8 @@ are never compared with v1's.
    checkpoint says it's no better than c6, the change isn't kept, and the disagreement is logged here.
    Two disagreements in a row means we stop trusting Neon and look at why.
 7. **Spend ceiling.** Recommended: `--max-usd` stays at $30 per run, plus a running total kept in this
-   plan's Decision log. Recommended ceiling for all Neon judging: **$200**, which leaves room for writer
-   runs on the same credits.
+   plan's Decision log. Ceiling for all Neon judging: **US$150** (owner, 2026-12-02), out of about
+   US$210–220 of credits. That leaves about $60–70 for writer runs on the same credits.
 
 ## Steps
 
@@ -106,7 +116,9 @@ Run the full suite before any code and record the count.
     or "global")`.
   - Request: `system_instruction=JUDGE_SYSTEM`, the prompt unchanged as the user content,
     `response_mime_type="application/json"`, `response_json_schema=schema`,
-    `thinking_level=HIGH`, `max_output_tokens=65536`, no temperature (Google's advice for Gemini 3+).
+    `thinking_level` from one constant (`JUDGE_GEMINI_THINKING`, set by decision 2; a `--thinking`
+    flag on v2-run only for the step-3 comparison), `max_output_tokens=65536`, no temperature
+    (Google's advice for Gemini 3+).
 - **Checks.**
   - `finish_reason` must be STOP. MAX_TOKENS, SAFETY, RECITATION and the like → `JudgeError` (a fresh
     judge).
@@ -124,22 +136,26 @@ Run the full suite before any code and record the count.
 - `--max-usd` applies to every paid backend (`vertex`, `gemini`). `judge_label` prints "SDK" for
   both. The trial-credit line in eval_checkpoints.py covers `gemini` judgings too.
 - **Tests:**
-  - The request shape: same text, system prompt, schema, thinking HIGH.
+  - The request shape: same text, system prompt, schema, the thinking level; the level is recorded
+    as the judge's `effort`.
   - Each bad answer → JudgeError with its cost counted.
   - Each SDK error → StopRun or not.
   - Cost per token kind; the spend cap.
   - A gemini judging is never v1 or v1-vertex, but can itself be frozen.
   - claude-cli and vertex unchanged.
 
-### Step 3. Smoke test: one judge call. PAID, about $0.40.
-`v2-run neon-smoke --backend gemini --only seek-94890841 --graders A --jobs 1 --max-usd 2` on a new
-panel of dev-agent-v1. It confirms the answer validates (`v2-check`), the tokens and cost are sensible,
-and shows Neon's real thinking length. That number replaces the estimate in Context. Then the owner
-checks Cloud Billing: the call shows against the credits.
+### Step 3. Smoke test: two judge calls, MEDIUM and HIGH. PAID, about $0.70.
+`v2-run neon-smoke-med --backend gemini --thinking medium --only seek-94890841 --graders A --jobs 1
+--max-usd 2`, then the same at `--thinking high` on a second panel (`neon-smoke-high`). Both are new
+panels of dev-agent-v1, same letter.
+- Confirms each answer validates (`v2-check`) and the tokens and cost are sensible.
+- Shows thinking tokens, cost and seconds at each level. Those numbers replace the estimates in Context.
+- The owner confirms decision 2 with them, then checks Cloud Billing: the calls show against the credits.
 
-### Step 4. Calibration: three judgings of the baseline letters. PAID, about $10–14 each, $30–45 total.
+### Step 4. Calibration: three judgings of the baseline letters. PAID, about $6–9 each at MEDIUM ($20–30 total), $10–14 each at HIGH.
 Panels `neon-rep-1..3`: dev-agent-v1, 17 letters × graders A and B, `v2-merge --estimator ab-mean` (as
-c6). One at a time; stop and look if the first seems off.
+c6), at the level decision 2 fixed. One at a time; stop and look if the first seems off. If MEDIUM
+fails the step-5 bar, the agreed retry at HIGH is `neon-high-rep-1..3`.
 
 ### Step 5. Measure it. Free.
 - `v2-agreement` of each judging against the owner's labels (answer key v2), per half, against the
@@ -174,7 +190,8 @@ If kept:
 - Last Neon judging before the credits end.
 - A full Opus judging of the final agent (three judgings, like c6, if the session budget allows; one at
   least), compared with c6. That is the real measure of the month's progress.
-- Owner decides what happens after: Neon at real money (~$10–14 a judging) or back to v1 only.
+- Owner decides what happens after: Neon at real money (the per-judging cost measured in step 4) or
+  back to v1 only.
 
 ## Done when
 
@@ -194,13 +211,15 @@ If kept:
 - [ ] Google's Vertex pricing page: Gemini 4 Neon input / output / cached prices on the global endpoint
       (for `JUDGE_PRICES`; the $3 / $15 / $0.15 above are from news sites).
 - [ ] Cloud Billing after the smoke test: Neon is paid from the trial credits, and how much credit is left.
-- [ ] Optionally, a budget alert on the billing account at about $300, so the credits can't be passed
+- [ ] The credit balance in the billing currency (A$) and today's A$→US$ rate, to confirm the ~US$210–220
+      figure.
+- [ ] Optionally, a budget alert on the billing account at about A$280, so the credits can't be passed
       without notice.
 
 ## Deadline
 
-The credits end **2026-12-30**. Neon judging after that is real money (~$10–14 a judging). The Claude
-CLI judge (v1) has no deadline.
+The credits end **2026-12-30**. Neon judging after that is real money (the step-4 cost per judging).
+The Claude CLI judge (v1) has no deadline.
 
 ## Decision log
 
@@ -209,3 +228,7 @@ CLI judge (v1) has no deadline.
   each complete implementation, and judge with Opus again at the end.
 - 2026-12-02: **access probe passed** (step 0): `gemini-4-neon` answers on the judge's project, about
   $0.003. Plan drafted (v0.1) for the owner's review.
+- 2026-12-02: owner review: the credits are **A$330** (not US$350), so Neon judging is capped at
+  **US$150**. Thinking level: owner suggests **MEDIUM** (cheaper and faster, fine for a between-
+  checkpoints judge). Step 3 now measures MEDIUM vs HIGH; a single retry at HIGH is agreed in advance
+  if MEDIUM fails calibration.
