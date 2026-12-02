@@ -39,11 +39,14 @@ Overview: README.md. Architecture: docs/ARCHITECTURE.md. DB design: docs/databas
   paid experiment (Gemini calls, judge runs) needs the owner's go-ahead first; free analysis
   of existing data is fine. Measure on the eval set's dev split with judge v1 (rules below).
 - **Deadlines:** the Gemini trial ends **2026-12-30** (Flash intro prices double 2027-01-01);
-  OpenAI gpt-5-mini (a dormant fallback) shuts down 2026-12-11. Any eval judging with Claude
-  through Vertex AI (grading_panel's planned `vertex` backend, not built) spends trial credits,
-  so it must finish before 2026-12-30; the Claude CLI judge (v1) has no deadline.
-- **Judge noise** (docs/judge-noise-plan.md): steps 0–4 done (free); next is step 5, the
-  owner's answer-key review, then the paid writer-noise run (step 7).
+  OpenAI gpt-5-mini (a dormant fallback) shuts down 2026-12-11. Gemini judging (Hydrogen screens)
+  and the `vertex` backend (Claude Opus on Vertex AI: built, parked until its quota is granted,
+  docs/vertex-judge-plan.md) spend trial credits; the Claude CLI judge (v1) has no deadline.
+- **Judging:** Opus (judge v1, CLI) decides pass/fail; Gemini 4 Hydrogen (`hydrogen-v1`, ~$5 and
+  ~10 min a screen) gives a cheap direction between runs during a task (docs/neon-judge-plan.md
+  decision 10, step 4b; rules below). Gemini judging spend so far ~$14 of a US$150 ceiling.
+- **Judge noise** (docs/judge-noise-plan.md): steps 0–6 done (key review 2026-12-01: 6 rows changed,
+  re-judged); next is the paid writer-noise run (step 7), needing the `replay` tool (not built).
 
 Open manual checks (the owner drives them; each list is at the end of its plan):
 - Letter rewrite + letter date — docs/letter-rewrite-plan.md
@@ -396,13 +399,20 @@ start; scripts that touch a DB need it run first.
   judge reads them when its prompt is built.
 - The owner's labels and answer key are the truth. The judge's run-to-run noise is up to
   1.5 points per letter: compare split means, never one letter.
+- **Screening judge `hydrogen-v1`** (Gemini 4 Hydrogen, frozen in evals/results/v2/judge-hydrogen-v1.json;
+  docs/neon-judge-plan.md decision 10): `v2-run <tag> --backend gemini --model gemini-4-hydrogen --judge
+  hydrogen-v1`, with the `.venv` Python (the pin holds the SDK version). It failed the pass bar on untrue
+  claims (25% caught vs Opus 89%), so: never a pass/fail verdict and never in a checkpoint; compare it only
+  with its own judgings (`hydrogen-rep-1/-2` on dev-agent-v1), never with c6 or any Opus number; ignore
+  its untrue numbers; a change touching claims, evidence or coverage pressure goes to Opus before anything
+  is built on it. Each paid screen needs the owner's go-ahead.
 - `sounds_ai` is a code count rule (`letter_metrics.stock_phrases` over `STOCK_LIMIT`); the
   phrase list and the limit never go into the standard the judge reads, and the judge
   never gets the repo.
 - After each finished experiment: `letter_lab.py checkpoint --set v2 <run> --judge <tag>
   --experiment E# --kept|--not-kept [--verdict pass|fail --rule "..."]` (halves joined with a
   comma; `--judge` twice = averaged), then `compare --set v2 cN [cM]` and `history --set v2`
-  (docs/experiment-checkpoints-plan.md). Baseline is c5 (corrected answer key, 3 judgings);
+  (docs/experiment-checkpoints-plan.md). Baseline is c6 (answer key v2 of 2026-12-01, 3 judgings; replaces c5);
   `letter_lab.py noise --set v2 <run>` reports judge noise (docs/judge-noise-plan.md).
 - Writer rules must target a general failure, not particular dev letters.
 - The real profile is frozen as of 2026-10-20. Strong fit = score 85+ and no must-have gap

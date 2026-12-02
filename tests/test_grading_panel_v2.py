@@ -974,6 +974,526 @@ def test_judge_v1_still_matches_the_committed_standard_and_instructions():
     assert set(v1) == set(gp.JUDGE_VERSION)
 
 
+# --- the vertex backend (docs/vertex-judge-plan.md): Claude Opus on Vertex AI, paid, never really called -------
+
+from types import SimpleNamespace  # noqa: E402
+
+import anthropic  # noqa: E402
+import httpx2  # noqa: E402
+
+USAGE = SimpleNamespace(input_tokens=1000, cache_creation_input_tokens=20000, cache_read_input_tokens=0,
+                        output_tokens=15000)
+
+
+def message(text='{"ok": 1}', stop_reason="end_turn", model=None, category=None, usage=USAGE):
+    return SimpleNamespace(model=model or gp.JUDGE_MODEL, stop_reason=stop_reason, usage=usage,
+                           content=[SimpleNamespace(type="thinking", thinking=""), SimpleNamespace(type="text", text=text)],
+                           stop_details=SimpleNamespace(category=category) if category else None, _request_id="req_1")
+
+
+class FakeVertex:
+    """Stands in for AnthropicVertex: records each request's keyword arguments, answers with `reply`
+    (a message, or an exception to raise)."""
+
+    def __init__(self, reply):
+        self.reply, self.requests = reply, []
+        self.messages = self
+
+    def stream(self, **kw):
+        self.requests.append(kw)
+        reply = self.reply
+
+        class Stream:
+            def __enter__(self):
+                if isinstance(reply, Exception):
+                    raise reply
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+            def get_final_message(self):
+                return reply
+        return Stream()
+
+
+@pytest.fixture
+def vertex(monkeypatch):
+    def use(reply):
+        fake = FakeVertex(reply)
+        monkeypatch.setattr(gp, "_vertex", fake)
+        return fake
+    return use
+
+
+def http_error(cls, status):
+    return cls("from the fake", response=httpx2.Response(status, request=httpx2.Request("POST", "https://example.com")),
+               body=None)
+
+
+def test_the_prompt_is_sent_as_blocks_that_join_back_to_the_same_text(lab):
+    pack(only=["acme-dev"])
+    lid, m = sorted(mapping().items())[0]
+    packet = (gp.PANELS / "t1" / "packets" / f"{lid}.md").read_text(encoding="utf-8")
+    examples = gp.examples_block({"k1": "A worked reading.", "k2": "Another."}, skip=None)
+    for ex, n in ((examples, 3), (None, 2)):
+        prompt = gp.judge_prompt("grade", packet, lid, m["job"], None, ex)
+        blocks = gp.prompt_blocks(prompt)
+        assert "".join(b["text"] for b in blocks) == prompt and len(blocks) == n  # the judge reads the same words
+        assert blocks[0]["text"].startswith("# The grading standard") and blocks[-1]["text"].startswith(gp.PACKET_HEADING)
+        assert all(b["cache_control"] == {"type": "ephemeral"} for b in blocks[:-1]) and "cache_control" not in blocks[-1]
+        assert not ex or blocks[1]["text"].startswith(gp.EXAMPLES_HEADING)
+
+
+def test_the_vertex_judge_sends_the_judge_s_text_at_effort_high_held_to_the_schema(vertex):
+    fake = vertex(message())
+    answer_, facts = gp.run_vertex("the prompt", {"type": "object"})
+    kw = fake.requests[0]
+    assert kw["model"] == gp.JUDGE_MODEL == "claude-opus-5-5" and kw["system"] == gp.JUDGE_SYSTEM
+    assert kw["output_config"] == {"effort": "high", "format": {"type": "json_schema", "schema": {"type": "object"}}}
+    assert [b["text"] for b in kw["messages"][0]["content"]] == ["the prompt"] and kw["messages"][0]["role"] == "user"
+    assert not {"tools", "thinking", "fallbacks", "temperature"} & set(kw)  # no tools, the model's own thinking, no other model
+    assert answer_ == {"ok": 1} and facts["models_used"] == [gp.JUDGE_MODEL] and facts["request_id"] == "req_1"
+    assert facts["tokens"] == vars(USAGE)
+    assert facts["usd"] == round((1000 * 4 + 20000 * 5 + 15000 * 20) / 1e6, 4) == 0.404
+
+
+def test_the_cost_counts_each_kind_of_token_at_its_price():
+    def one_m(field):
+        return SimpleNamespace(**{f: 1_000_000 if f == field else 0 for f in gp.TOKEN_FIELDS})
+    assert gp.vertex_cost(one_m("input_tokens")) == 4.0
+    assert gp.vertex_cost(one_m("output_tokens")) == 20.0
+    assert gp.vertex_cost(one_m("cache_creation_input_tokens")) == 5.0
+    assert gp.vertex_cost(one_m("cache_read_input_tokens")) == 0.2
+
+
+@pytest.mark.parametrize("reply, match", [
+    (message(stop_reason="refusal", category="cyber"), r"refused \(cyber\)"),
+    (message(stop_reason="max_tokens"), "stopped early: max_tokens"),
+    (message(model="claude-sonnet-5-5"), "answered by claude-sonnet-5-5"),
+    (message(text="not json"), "not JSON"),
+    (message(text="[1, 2]"), "no structured answer"),
+])
+def test_a_vertex_judge_without_a_usable_answer_raises_and_still_counts_its_cost(vertex, reply, match):
+    vertex(reply)
+    with pytest.raises(gp.JudgeError, match=match) as e:
+        gp.run_vertex("p", {})
+    assert not isinstance(e.value, gp.StopRun) and e.value.usd == pytest.approx(0.404)
+
+
+@pytest.mark.parametrize("error, stops", [
+    (http_error(anthropic.BadRequestError, 400), True),  # e.g. a schema Vertex won't take: every judge would fail
+    (http_error(anthropic.PermissionDeniedError, 403), True),  # the model isn't enabled for the project
+    (http_error(anthropic.NotFoundError, 404), True),
+    (http_error(anthropic.RateLimitError, 429), False),  # after the SDK's own retries: a fresh judge later
+    (http_error(anthropic.InternalServerError, 500), False),
+    (anthropic.APIConnectionError(request=httpx2.Request("POST", "https://example.com")), False),
+])
+def test_a_refused_request_stops_the_run_and_a_passing_failure_does_not(vertex, error, stops):
+    vertex(error)
+    with pytest.raises(gp.JudgeError) as e:
+        gp.run_vertex("p", {})
+    assert isinstance(e.value, gp.StopRun) is stops and e.value.usd == 0
+
+
+def vertex_args(max_usd=30.0, judge=None, graders=("A", "B")):
+    return argparse.Namespace(**{**vars(run_args(graders=graders, judge=judge)), "backend": "vertex", "max_usd": max_usd})
+
+
+def paid_backend(usd, fail=None):
+    """A vertex-shaped fake backend: each call costs `usd`; `fail` (a JudgeError) is raised instead of answering."""
+    def backend(prompt, schema):
+        backend.calls.append(prompt)
+        if fail is not None:
+            raise fail
+        lid = next(iter(schema["properties"]["letters"]["properties"]))
+        return {"standard": gp.STANDARD_TAG, "letters": {lid: answer()}}, {"seconds": 1, "usd": usd,
+                                                                            "models_used": [gp.JUDGE_MODEL]}
+    backend.calls = []
+    return backend
+
+
+def test_a_vertex_run_records_its_judge_and_cost_in_each_answer(runner, monkeypatch, capsys):
+    pack(only=["acme-dev"])
+    backend = paid_backend(0.4)
+    monkeypatch.setitem(gp.BACKENDS, "vertex", backend)
+    assert gp.cmd_v2_run(vertex_args()) == 0 and len(backend.calls) == 4
+    out = capsys.readouterr().out
+    assert "vertex `claude-opus-5-5`, effort high, SDK anthropic " in out and "Spend cap $30.00" in out
+    assert "Spent about $1.60" in out
+    lid = sorted(mapping())[0]
+    j = json.loads((gp.PANELS / "t1" / "answers" / "A" / f"{lid}.json").read_text(encoding="utf-8"))["judge"]
+    assert (j["backend"], j["cli_version"], j["usd"]) == ("vertex", f"anthropic {anthropic.__version__}", 0.4)
+    gp.cmd_v2_check(argparse.Namespace(tag="t1", graders=list(gp.GRADERS)))  # the rest of the pipeline reads it as is
+
+
+def test_the_spend_cap_stops_new_judges(runner, monkeypatch, capsys):
+    pack(only=["acme-dev"])
+    backend = paid_backend(10.0)
+    monkeypatch.setitem(gp.BACKENDS, "vertex", backend)
+    assert gp.cmd_v2_run(vertex_args(max_usd=15)) == 1
+    assert len(backend.calls) == 2  # $10, then $20: the cap is reached, the last two never start
+    out = capsys.readouterr().out
+    assert "Stopped: the --max-usd cap (about $20.00 spent of $15.00)" in out and "Spent about $20.00" in out
+
+
+def test_a_failed_paid_call_counts_toward_the_cap(runner, monkeypatch, capsys):
+    pack(only=["acme-dev"])
+    backend = paid_backend(0, fail=gp.JudgeError("refused (cyber)", usd=20.0))
+    monkeypatch.setitem(gp.BACKENDS, "vertex", backend)
+    assert gp.cmd_v2_run(vertex_args(max_usd=15)) == 1 and len(backend.calls) == 1  # no second try past the cap
+    assert "Stopped: the --max-usd cap" in capsys.readouterr().out
+
+
+def test_a_refused_vertex_request_stops_the_run(runner, monkeypatch, capsys):
+    pack(only=["acme-dev"])
+    backend = paid_backend(0, fail=gp.StopRun("Vertex refused the request (PermissionDeniedError): not enabled"))
+    monkeypatch.setitem(gp.BACKENDS, "vertex", backend)
+    assert gp.cmd_v2_run(vertex_args()) == 1 and len(backend.calls) == 1
+    assert "Stopped: Vertex refused the request" in capsys.readouterr().out
+
+
+def test_a_vertex_judge_is_never_judge_v1_but_can_be_frozen_itself(runner, monkeypatch, capsys):
+    pack(only=["acme-dev"])
+    pin()  # the CLI judge, frozen as v9
+    monkeypatch.setitem(gp.BACKENDS, "vertex", paid_backend(0.4))
+    with pytest.raises(SystemExit, match="(?s)not judge v9.*backend: frozen 'claude-cli', now 'vertex'"):
+        gp.cmd_v2_run(vertex_args(judge="v9"))
+    pin("v9-vertex", backend="vertex", cli_version=gp.backend_version("vertex"))
+    assert gp.cmd_v2_run(vertex_args(judge="v9-vertex", graders=("A",))) == 0
+    assert "Judge v9-vertex: every field matches the frozen version" in capsys.readouterr().out
+
+
+# --- the gemini backend (docs/neon-judge-plan.md): Gemini 4 Neon on Vertex AI, paid, never really called --------
+
+import google.genai  # noqa: E402
+import httpx  # noqa: E402
+from google.auth.exceptions import DefaultCredentialsError  # noqa: E402
+from google.genai import errors as genai_errors  # noqa: E402
+from google.genai import types as genai_types  # noqa: E402
+
+G_USAGE = SimpleNamespace(prompt_token_count=25000, cached_content_token_count=10000, candidates_token_count=5000,
+                          thoughts_token_count=10000)
+G_USD = (15000 * 3 + 10000 * 0.15 + 15000 * 15) / 1e6  # uncached input, cached input, answer + thinking
+
+
+def g_response(text='{"ok": 1}', finish=genai_types.FinishReason.STOP, model="gemini-4-neon", candidates=True,
+               block=None, usage=G_USAGE):
+    parts = [SimpleNamespace(text="I think the letter...", thought=True), SimpleNamespace(text=text, thought=None)]
+    cands = [SimpleNamespace(finish_reason=finish, content=SimpleNamespace(parts=parts))] if candidates else None
+    return SimpleNamespace(model_version=model, candidates=cands, usage_metadata=usage, response_id="resp_1",
+                           prompt_feedback=SimpleNamespace(block_reason=block) if block else None)
+
+
+class FakeGenai:
+    """Stands in for genai.Client: records each generate_content call's keyword arguments, answers with
+    `reply` (a response, or an exception to raise)."""
+
+    def __init__(self, reply):
+        self.reply, self.requests = reply, []
+        self.models = self
+
+    def generate_content(self, **kw):
+        self.requests.append(kw)
+        if isinstance(self.reply, Exception):
+            raise self.reply
+        return self.reply
+
+
+@pytest.fixture
+def gemini(monkeypatch):
+    waits = []
+    monkeypatch.setattr(gp, "_gemini_backoff", lambda: waits.append(1))
+
+    def use(reply):
+        fake = FakeGenai(reply)
+        fake.waits = waits
+        monkeypatch.setattr(gp, "_gemini", fake)
+        return fake
+    return use
+
+
+def g_error(code):
+    body = {"error": {"code": code, "message": "from the fake", "status": "X"}}
+    return (genai_errors.ServerError if code >= 500 else genai_errors.ClientError)(code, body)
+
+
+def test_the_gemini_judge_sends_the_judge_s_text_at_thinking_medium_held_to_the_schema(gemini):
+    fake = gemini(g_response())
+    answer_, facts = gp.run_gemini("the prompt", {"type": "object"})
+    kw = fake.requests[0]
+    assert kw["model"] == gp.JUDGE_GEMINI_MODEL == "gemini-4-neon" and kw["contents"] == "the prompt"  # the same text
+    cfg = kw["config"]
+    assert cfg.system_instruction == gp.JUDGE_SYSTEM and cfg.response_json_schema == {"type": "object"}
+    assert cfg.response_mime_type == "application/json" and cfg.max_output_tokens == 65536
+    assert cfg.thinking_config.thinking_level == genai_types.ThinkingLevel.MEDIUM == "MEDIUM"  # decision 2
+    assert cfg.temperature is None and cfg.tools is None and cfg.cached_content is None  # no tools, implicit cache only
+    assert answer_ == {"ok": 1}  # the thought part is not the answer
+    assert facts["models_used"] == ["gemini-4-neon"] and facts["response_id"] == "resp_1"
+    assert facts["tokens"] == {"input": 25000, "cached": 10000, "output": 5000, "thinking": 10000}
+    assert facts["usd"] == round(G_USD, 4) == 0.2715
+
+
+def test_the_thinking_level_can_be_set_per_call(gemini):
+    fake = gemini(g_response())
+    gp.run_gemini("p", {}, thinking="high")
+    assert fake.requests[0]["config"].thinking_config.thinking_level == "HIGH"
+    with pytest.raises(gp.StopRun, match="not one of low, medium, high"):
+        gp.run_gemini("p", {}, thinking="xhigh")  # never tried (decision 2)
+    assert len(fake.requests) == 1
+
+
+def test_the_gemini_cost_counts_each_kind_of_token_at_its_price():
+    def usage(**n):
+        return SimpleNamespace(**{f: n.get(k, 0) for k, f in gp.GEMINI_TOKEN_FIELDS.items()})
+    assert gp.JUDGE_PRICES["gemini-4-neon"] == (3.00, 15.00, 3.00, 0.15)
+    assert gp.gemini_cost(usage(input=1_000_000)) == 3.0
+    assert gp.gemini_cost(usage(input=1_000_000, cached=1_000_000)) == 0.15  # cached input is part of input
+    assert gp.gemini_cost(usage(output=1_000_000)) == 15.0
+    assert gp.gemini_cost(usage(thinking=1_000_000)) == 15.0  # thinking bills as output
+    assert gp.gemini_cost(SimpleNamespace()) == 0 and gp.gemini_cost(None) == 0  # no usage reported
+
+
+@pytest.mark.parametrize("reply, match", [
+    (g_response(finish=genai_types.FinishReason.MAX_TOKENS), "stopped early: MAX_TOKENS"),
+    (g_response(finish=genai_types.FinishReason.SAFETY), "stopped early: SAFETY"),
+    (g_response(finish=genai_types.FinishReason.RECITATION), "stopped early: RECITATION"),
+    (g_response(model="gemini-3.1-pro-preview"), "answered by gemini-3.1-pro-preview, not gemini-4-neon"),
+    (g_response(candidates=False, block="PROHIBITED_CONTENT"), r"no answer \(prompt blocked: PROHIBITED_CONTENT\)"),
+    (g_response(text="not json"), "not JSON"),
+    (g_response(text="[1, 2]"), "no structured answer"),
+])
+def test_a_gemini_judge_without_a_usable_answer_raises_and_still_counts_its_cost(gemini, reply, match):
+    fake = gemini(reply)
+    with pytest.raises(gp.JudgeError, match=match) as e:
+        gp.run_gemini("p", {})
+    assert not isinstance(e.value, gp.StopRun) and e.value.usd == pytest.approx(G_USD)
+    assert fake.waits == []  # a bad answer is not a rate limit: no wait
+
+
+@pytest.mark.parametrize("error, stops", [
+    (g_error(400), True),  # e.g. a schema Vertex won't take: every judge would fail
+    (g_error(401), True),
+    (g_error(403), True),  # the model isn't enabled for the project
+    (g_error(404), True),
+    (DefaultCredentialsError("no ADC"), True),
+    (g_error(429), False),  # a fresh judge after a short wait
+    (g_error(408), False),
+    (g_error(500), False),
+    (g_error(503), False),
+    (httpx.ConnectError("offline"), False),
+    (httpx.ReadTimeout("slow"), False),
+])
+def test_a_refused_gemini_request_stops_the_run_and_a_passing_failure_does_not(gemini, error, stops):
+    fake = gemini(error)
+    with pytest.raises(gp.JudgeError) as e:
+        gp.run_gemini("p", {})
+    assert isinstance(e.value, gp.StopRun) is stops and e.value.usd == 0
+    assert fake.waits == ([] if stops else [1])  # the short backoff, only before a fresh judge
+
+
+def test_no_project_stops_the_gemini_run(monkeypatch):
+    monkeypatch.setattr(gp, "_gemini", None)
+    monkeypatch.setattr("dotenv.load_dotenv", lambda *a, **k: None)  # never the real .env
+    monkeypatch.delenv("GOOGLE_CLOUD_PROJECT", raising=False)
+    with pytest.raises(gp.StopRun, match="GOOGLE_CLOUD_PROJECT is not set"):
+        gp.run_gemini("p", {})
+    assert gp._gemini is None
+
+
+def gemini_args(max_usd=30.0, judge=None, graders=("A", "B"), thinking=None, backend="gemini", model=None):
+    return argparse.Namespace(**{**vars(run_args(graders=graders, judge=judge)), "backend": backend,
+                                 "max_usd": max_usd, "thinking": thinking, "model": model})
+
+
+def test_a_gemini_run_records_its_judge_and_cost_in_each_answer(runner, monkeypatch, capsys):
+    pack(only=["acme-dev"])
+    backend = paid_backend(0.3)
+    monkeypatch.setitem(gp.BACKENDS, "gemini", backend)
+    assert gp.cmd_v2_run(gemini_args()) == 0 and len(backend.calls) == 4
+    out = capsys.readouterr().out
+    assert "gemini `gemini-4-neon`, effort medium, SDK google-genai " in out and "Spend cap $30.00" in out
+    assert "Spent about $1.20" in out
+    lid = sorted(mapping())[0]
+    j = json.loads((gp.PANELS / "t1" / "answers" / "A" / f"{lid}.json").read_text(encoding="utf-8"))["judge"]
+    assert (j["backend"], j["model"], j["effort"], j["cli_version"], j["usd"]) == (
+        "gemini", "gemini-4-neon", "medium", f"google-genai {google.genai.__version__}", 0.3)
+    assert j["standard_sha256"] == gp.judge_version("claude-cli", CLI)["standard_sha256"]  # the same text as v1
+    assert j["instructions_sha256"] == gp.judge_version("claude-cli", CLI)["instructions_sha256"]
+    gp.cmd_v2_check(argparse.Namespace(tag="t1", graders=list(gp.GRADERS)))  # the rest of the pipeline reads it as is
+
+
+def test_the_spend_cap_stops_new_gemini_judges(runner, monkeypatch, capsys):
+    pack(only=["acme-dev"])
+    backend = paid_backend(10.0)
+    monkeypatch.setitem(gp.BACKENDS, "gemini", backend)
+    assert gp.cmd_v2_run(gemini_args(max_usd=15)) == 1 and len(backend.calls) == 2
+    assert "Stopped: the --max-usd cap (about $20.00 spent of $15.00)" in capsys.readouterr().out
+
+
+def test_thinking_reaches_the_judge_and_its_recorded_effort(runner, monkeypatch, capsys):
+    pack(only=["acme-dev"])
+    seen = []
+
+    def backend(prompt, schema, thinking=None):
+        seen.append(thinking)
+        return paid_backend(0.3)(prompt, schema)
+    monkeypatch.setitem(gp.BACKENDS, "gemini", backend)
+    assert gp.cmd_v2_run(gemini_args(graders=("A",), thinking="high")) == 0
+    assert seen == ["high", "high"] and "effort high" in capsys.readouterr().out
+    lid = sorted(mapping())[0]
+    assert json.loads((gp.PANELS / "t1" / "answers" / "A" / f"{lid}.json").read_text(encoding="utf-8"))["judge"]["effort"] == "high"
+
+
+@pytest.mark.parametrize("backend", ["claude-cli", "vertex"])
+def test_thinking_is_refused_for_the_claude_backends(runner, monkeypatch, backend):
+    pack(only=["acme-dev"])
+    fake = paid_backend(0.3)
+    monkeypatch.setitem(gp.BACKENDS, backend, fake)
+    with pytest.raises(SystemExit, match="--thinking is for --backend gemini only"):
+        gp.cmd_v2_run(gemini_args(thinking="high", backend=backend))
+    assert fake.calls == []
+
+
+def test_a_gemini_judge_is_never_v1_or_the_vertex_judge_but_can_be_frozen_itself(runner, monkeypatch, capsys):
+    pack(only=["acme-dev"])
+    pin()  # the CLI judge, frozen as v9
+    pin("v9-vertex", backend="vertex", cli_version=gp.backend_version("vertex"))
+    monkeypatch.setitem(gp.BACKENDS, "gemini", paid_backend(0.3))
+    with pytest.raises(SystemExit, match="(?s)not judge v9.*backend: frozen 'claude-cli', now 'gemini'.*model: "
+                                         "frozen 'claude-opus-5-5', now 'gemini-4-neon'.*effort: frozen 'high', now 'medium'"):
+        gp.cmd_v2_run(gemini_args(judge="v9"))
+    with pytest.raises(SystemExit, match="(?s)not judge v9-vertex.*backend: frozen 'vertex', now 'gemini'"):
+        gp.cmd_v2_run(gemini_args(judge="v9-vertex"))
+    pin("neon-v9", backend="gemini", model="gemini-4-neon", effort="medium", cli_version=gp.backend_version("gemini"))
+    assert gp.cmd_v2_run(gemini_args(judge="neon-v9", graders=("A",))) == 0
+    assert "Judge neon-v9: every field matches the frozen version" in capsys.readouterr().out
+    with pytest.raises(SystemExit, match="(?s)not judge neon-v9.*effort: frozen 'medium', now 'high'"):
+        gp.cmd_v2_run(gemini_args(judge="neon-v9", thinking="high", graders=("B",)))  # another level: another judge
+
+
+def test_the_claude_backends_keep_their_model_and_effort():
+    for backend in ("claude-cli", "vertex"):
+        v = gp.judge_version(backend, CLI)
+        assert (v["model"], v["effort"]) == ("claude-opus-5-5", "high")
+    assert gp.JUDGE_MODELS == {"claude-cli": "claude-opus-5-5", "vertex": "claude-opus-5-5", "gemini": "gemini-4-neon"}
+    assert gp.PAID_BACKENDS == ("vertex", "gemini") and "claude-cli" not in gp.PAID_BACKENDS
+
+
+# --- v2-run --model: Gemini 4 Hydrogen (neon-judge-plan step 3b), the same backend, never really called ------
+
+HYDROGEN = "gemini-4-hydrogen"
+H_USD = (15000 * 1.50 + 10000 * 0.075 + 15000 * 7.50) / 1e6  # G_USAGE at Hydrogen's prices
+
+
+def kw_backend(seen, usd=0.1):
+    """A gemini-shaped fake backend that records the keyword arguments each call gets."""
+    def backend(prompt, schema, **kw):
+        seen.append(kw)
+        return paid_backend(usd)(prompt, schema)
+    return backend
+
+
+def test_the_gemini_models_and_their_level():
+    assert gp.JUDGE_GEMINI_MODELS == ("gemini-4-neon", HYDROGEN) and gp.JUDGE_GEMINI_MODEL == "gemini-4-neon"
+    assert gp.JUDGE_GEMINI_THINKING == "medium"  # both models (decisions 2 and 8)
+    assert all(m in gp.JUDGE_PRICES for m in gp.JUDGE_GEMINI_MODELS)
+
+
+def test_the_model_reaches_the_call_and_hydrogen_also_thinks_at_medium(gemini):
+    fake = gemini(g_response(model=HYDROGEN))
+    answer_, facts = gp.run_gemini("the prompt", {"type": "object"}, model=HYDROGEN)
+    kw = fake.requests[0]
+    assert kw["model"] == HYDROGEN and kw["contents"] == "the prompt"
+    assert kw["config"].thinking_config.thinking_level == "MEDIUM" and kw["config"].system_instruction == gp.JUDGE_SYSTEM
+    assert answer_ == {"ok": 1} and facts["models_used"] == [HYDROGEN]
+    assert facts["usd"] == pytest.approx(H_USD, abs=1e-4) and H_USD < G_USD  # priced as Hydrogen, not Neon
+    gp.run_gemini("p", {}, thinking="high", model=HYDROGEN)
+    assert fake.requests[1]["config"].thinking_config.thinking_level == "HIGH"
+    fake.reply = g_response()
+    gp.run_gemini("p", {})
+    assert fake.requests[2]["model"] == "gemini-4-neon"  # Neon stays the default
+
+
+def test_the_hydrogen_cost_counts_each_kind_of_token_at_its_price():
+    def usage(**n):
+        return SimpleNamespace(**{f: n.get(k, 0) for k, f in gp.GEMINI_TOKEN_FIELDS.items()})
+    assert gp.JUDGE_PRICES[HYDROGEN] == (1.50, 7.50, 1.50, 0.075)  # Vertex pricing page, global, 2026-12-02
+    assert gp.gemini_cost(usage(input=1_000_000), HYDROGEN) == 1.5
+    assert gp.gemini_cost(usage(input=1_000_000, cached=1_000_000), HYDROGEN) == 0.075
+    assert gp.gemini_cost(usage(output=1_000_000), HYDROGEN) == 7.5
+    assert gp.gemini_cost(usage(thinking=1_000_000), HYDROGEN) == 7.5
+    assert gp.gemini_cost(usage(output=1_000_000)) == 15.0  # no model: Neon's prices, as before
+
+
+@pytest.mark.parametrize("asked, answered, usd", [
+    (HYDROGEN, "gemini-4-neon", H_USD),
+    (None, HYDROGEN, G_USD),
+])
+def test_an_answer_from_the_other_gemini_model_raises_and_counts_its_cost(gemini, asked, answered, usd):
+    gemini(g_response(model=answered))
+    with pytest.raises(gp.JudgeError, match=f"answered by {answered}, not {asked or 'gemini-4-neon'}") as e:
+        gp.run_gemini("p", {}, model=asked)
+    assert not isinstance(e.value, gp.StopRun) and e.value.usd == pytest.approx(usd)
+
+
+def test_an_unknown_gemini_model_stops_before_any_call(gemini):
+    fake = gemini(g_response())
+    with pytest.raises(gp.StopRun, match="model 'gemini-9' is not one of gemini-4-neon, gemini-4-hydrogen"):
+        gp.run_gemini("p", {}, model="gemini-9")
+    assert fake.requests == []
+
+
+def test_model_reaches_the_judge_and_its_recorded_version(runner, monkeypatch, capsys):
+    pack(only=["acme-dev"])
+    seen = []
+    monkeypatch.setitem(gp.BACKENDS, "gemini", kw_backend(seen))
+    assert gp.cmd_v2_run(gemini_args(graders=("A",), model=HYDROGEN)) == 0
+    assert seen == [{"model": HYDROGEN}] * 2  # thinking not passed: the default, MEDIUM
+    assert f"gemini `{HYDROGEN}`, effort medium, SDK google-genai " in capsys.readouterr().out
+    lid = sorted(mapping())[0]
+    j = json.loads((gp.PANELS / "t1" / "answers" / "A" / f"{lid}.json").read_text(encoding="utf-8"))["judge"]
+    assert (j["backend"], j["model"], j["effort"]) == ("gemini", HYDROGEN, "medium")
+    seen.clear()
+    assert gp.cmd_v2_run(gemini_args(graders=("B",))) == 0
+    assert seen == [{}] * 2  # a default run calls the backend as before step 3b
+
+
+@pytest.mark.parametrize("backend", ["claude-cli", "vertex"])
+def test_model_is_refused_for_the_claude_backends(runner, monkeypatch, backend):
+    pack(only=["acme-dev"])
+    fake = paid_backend(0.3)
+    monkeypatch.setitem(gp.BACKENDS, backend, fake)
+    with pytest.raises(SystemExit, match="--model is for --backend gemini only"):
+        gp.cmd_v2_run(gemini_args(model=HYDROGEN, backend=backend))
+    assert fake.calls == []
+
+
+def test_the_neon_and_hydrogen_judges_refuse_each_other(runner, monkeypatch, capsys):
+    pack(only=["acme-dev"])
+    sdk = gp.backend_version("gemini")
+    pin("neon-v9", backend="gemini", model="gemini-4-neon", effort="medium", cli_version=sdk)
+    pin("hydrogen-v9", backend="gemini", model=HYDROGEN, effort="medium", cli_version=sdk)
+    seen = []
+    monkeypatch.setitem(gp.BACKENDS, "gemini", kw_backend(seen))
+    assert gp.cmd_v2_run(gemini_args(judge="hydrogen-v9", graders=("A",), model=HYDROGEN)) == 0
+    assert "Judge hydrogen-v9: every field matches the frozen version" in capsys.readouterr().out
+    with pytest.raises(SystemExit, match="(?s)not judge hydrogen-v9.*model: frozen 'gemini-4-hydrogen', now 'gemini-4-neon'"):
+        gp.cmd_v2_run(gemini_args(judge="hydrogen-v9", graders=("B",)))
+    with pytest.raises(SystemExit, match="(?s)not judge neon-v9.*model: frozen 'gemini-4-neon', now 'gemini-4-hydrogen'"):
+        gp.cmd_v2_run(gemini_args(judge="neon-v9", graders=("B",), model=HYDROGEN))
+    with pytest.raises(SystemExit, match="(?s)not judge hydrogen-v9.*effort: frozen 'medium', now 'high'"):
+        gp.cmd_v2_run(gemini_args(judge="hydrogen-v9", graders=("B",), model=HYDROGEN, thinking="high"))
+    assert len(seen) == 2  # only the matching run judged
+
+
+def test_an_unknown_model_is_refused_by_the_command_line(monkeypatch, capsys):
+    monkeypatch.setattr(sys, "argv", ["grading_panel.py", "v2-run", "t1", "--backend", "gemini", "--model", "gemini-9"])
+    with pytest.raises(SystemExit) as e:
+        gp.main()
+    assert e.value.code == 2 and "invalid choice: 'gemini-9'" in capsys.readouterr().err
+
+
 # --- untrue flag by flag (v2-agreement; reported, not gated) --------------------------------------
 
 def test_quotes_match_on_containment_or_most_of_the_shorter_one_s_words():

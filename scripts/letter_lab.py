@@ -2578,7 +2578,18 @@ def _build_letters_checkpoint(ec, args, existing: list[dict]) -> dict:
         thinking=thinking, commit=commit, set_name=args.set, experiment=args.experiment, kept=args.kept,
         note=args.note, verdict=args.verdict, rule=args.rule, parent=args.parent, aa_of=args.aa_of,
         replaces=args.replaces, allow_test=args.allow_test, given_by_hand=hand, estimator=args.estimator,
-        allow_mixed_panel=args.allow_mixed_panel)
+        allow_mixed_panel=args.allow_mixed_panel,
+        current_key_sha=_current_key_sha([r["key"] for r in run_meta["results"]]) if args.set == "v2" else None)
+
+
+def _current_key_sha(keys: list[str]) -> dict[str, str]:
+    """key -> SHA-256 of today's answer key block for that ad, hashed exactly as grading_panel.key_sha
+    hashes the block a judge was given, so a record's key_sha equals it when it was judged under this key."""
+    import hashlib
+
+    import grading_panel  # stdlib-only at import; its DATABASE_URL default doesn't override ours
+    return {k: hashlib.sha256(grading_panel._checklist_block(grading_panel._reference(k)).encode("utf-8")).hexdigest()
+            for k in keys if (grading_panel.V2_REF / f"{k}.json").exists()}
 
 
 def _print_checkpoint(ec, cp: dict) -> None:

@@ -45,7 +45,8 @@ TOP_KEYS = ("id", "created", "kind", "experiment", "note", "parent", "kept", "ve
             "replaces", "comparable", "settings", "totals", "letters", "measures")
 COMPARABLE_KEYS = ("set", "split", "judge", "scorer_sha256", "judgings")
 SETTINGS_KEYS = ("run", "judge_tags", "judge_backends", "commit", "engine", "models", "thinking", "prices_seen",
-                 "given_by_hand")
+                 "given_by_hand", "rejudged")
+REJUDGED_KEYS = ("key", "stale", "by")  # settings.rejudged: a re-judge under today's key replaced a stale letter
 # Settings the owner may type in for a run that did not save them (D13); `given_by_hand` names them.
 HAND_SETTINGS = ("commit", "thinking")
 TOTALS_KEYS = ("letters", "cost_usd", "seconds", "points_mean")
@@ -166,6 +167,12 @@ def check_allowlist(cp: dict) -> None:
             _name(tag, f"settings.judge_tags[{i}]")
     for i, b in enumerate(s.get("judge_backends", [])):
         _name(b, f"settings.judge_backends[{i}]")
+    if "rejudged" in s and not isinstance(s["rejudged"], list):
+        _fail("settings.rejudged", "must be a list")
+    for i, sw in enumerate(s.get("rejudged", [])):
+        _keys(sw, REJUDGED_KEYS, f"settings.rejudged[{i}]", exact=True)
+        for f in REJUDGED_KEYS:
+            _name(sw[f], f"settings.rejudged[{i}].{f}")
     for f in ("models", "thinking"):
         _keys(s.get(f, {}), TIERS, f"settings.{f}")
         for tier, v in s.get(f, {}).items():
@@ -299,19 +306,39 @@ def _common(existing: list[dict], *, kind: str, experiment: str, note: str, kept
     }
 
 
-def _join(judging: list[tuple[str, dict]], run_id: str, frozen: dict) -> tuple[dict, str]:
+def _is_current(rec: dict, key: str, current: dict[str, str] | None) -> bool:
+    """Was this letter judged under the answer key it is scored against now? The saved `key_current`
+    is set once, at merge time; with `current` (key -> SHA-256 of today's key block) the record's
+    `key_sha` must also match it, so a key changed after the merge is caught (judge-noise plan step 6)."""
+    if rec.get("key_current") is not True:
+        return False
+    return current is None or key not in current or rec.get("key_sha") == current[key]
+
+
+def _join(judging: list[tuple[str, dict]], run_id: str, frozen: dict,
+          current: dict[str, str] | None = None) -> tuple[dict, str, list[dict]]:
     """One judging from one or more tags (halves covering different letters). Checks every record's
-    judge block against the frozen judge, and that no two halves cover the same ad. Returns
-    (key -> record, backend)."""
+    judge block against the frozen judge, and that no two halves cover the same ad, with one
+    exception (judge-noise plan step 6): when `current` is given and exactly one of the two records
+    was judged under today's answer key, that re-judge replaces the stale one. Returns
+    (key -> record, backend, swaps), swaps = [{"key", "stale", "by"}] (tags)."""
     want = frozen["version"]
     joined: dict[str, dict] = {}
     owner: dict[str, str] = {}
+    swaps: list[dict] = []
     backends = set()
     for tag, data in judging:
         for key, rec in data.items():
             if key in joined:
-                raise CheckpointError(f"judge tags {owner[key]} and {tag} both cover {key}; halves joined with a "
-                                      "comma must cover different letters")
+                old_now, new_now = (_is_current(r, key, current) for r in (joined[key], rec))
+                if current is None or old_now == new_now:
+                    raise CheckpointError(f"judge tags {owner[key]} and {tag} both cover {key}; halves joined with a "
+                                          "comma must cover different letters (a re-judge may replace a letter "
+                                          "only when the other was judged under an older answer key)")
+                if old_now:  # the earlier half is the re-judge: keep it, the stale record is dropped
+                    swaps.append({"key": key, "stale": tag, "by": owner[key]})
+                    continue
+                swaps.append({"key": key, "stale": owner[key], "by": tag})
             if rec.get("run") not in (None, run_id):
                 raise CheckpointError(f"judge-{tag}.json's {key} is a letter of run {rec.get('run')}, not {run_id}")
             blocks = rec.get("judge") or []
@@ -326,7 +353,7 @@ def _join(judging: list[tuple[str, dict]], run_id: str, frozen: dict) -> tuple[d
             joined[key], owner[key] = rec, tag
     if len(backends) != 1:
         raise CheckpointError(f"one judging must use one backend, not {sorted(backends)}")
-    return joined, backends.pop()
+    return joined, backends.pop(), swaps
 
 
 def _readd(rec: dict, tag: str, key: str) -> dict[str, list[str]]:
@@ -372,7 +399,7 @@ def _mean_problems(problems: list[dict]) -> dict[str, dict]:
 
 
 def _letter_fingerprint(key: str, recs: list[tuple], by_grader: dict[str, list[float]],
-                        problems: list[dict]) -> dict:
+                        problems: list[dict], current: dict[str, str] | None = None) -> dict:
     """One letter's fingerprint over its judgings. Averaged judgings must be repeats of the same input
     under the answer key the letter is scored against, by the same panel shape; else refused."""
     def tags(judging):
@@ -382,7 +409,7 @@ def _letter_fingerprint(key: str, recs: list[tuple], by_grader: dict[str, list[f
     if len(shapes) > 1:
         raise CheckpointError(f"{key}'s judgings have different panel shapes ({', '.join(sorted(shapes))}); an "
                               "average is over judgings of one shape")
-    stale = [tags(j) for j, rec in recs if rec["key_current"] is not True]
+    stale = [tags(j) for j, rec in recs if not _is_current(rec, key, current)]
     if stale:
         raise CheckpointError(f"{key} was judged under an older answer key than it is scored against (judging "
                               f"{', '.join(stale)}): re-judge it under the current key (judge-noise plan step 6)")
@@ -455,7 +482,7 @@ def build_letters_checkpoint(existing: list[dict], *, run_meta: dict, judgings: 
                              parent: str | None = None, aa_of: str | None = None, replaces: str | None = None,
                              allow_test: bool = False, created: str | None = None,
                              given_by_hand: tuple | list = (), estimator: str = "panel",
-                             allow_mixed_panel: bool = False) -> dict:
+                             allow_mixed_panel: bool = False, current_key_sha: dict[str, str] | None = None) -> dict:
     """A `letters` checkpoint from a run's run.json, its judging(s) and its llm_usage rows.
 
     judgings: one list per judging (D11), each a list of (tag, judge-<tag>.json) halves.
@@ -466,6 +493,9 @@ def build_letters_checkpoint(existing: list[dict], *, run_meta: dict, judgings: 
     estimator: panel (the adjudicated final answer) or ab-mean (the mean of graders A and B; judge-noise
     plan D1). When every judge record has the per-grader fields (grading_panel's merge or v2-rescore),
     the checkpoint is fingerprinted (judge-noise plan step 3); ab-mean needs them.
+    current_key_sha: key -> SHA-256 of the answer key the letter is scored against now (grading_panel's
+    checklist block). Given, a letter judged under another key is stale even if its saved flag says
+    current, and a re-judge joined after it with a comma replaces it (recorded in settings.rejudged).
     Raises CheckpointError on every refusal of plan §3.1; builds every row from the allowlist."""
     bad = [h for h in given_by_hand if h not in HAND_SETTINGS]
     if bad:
@@ -481,11 +511,12 @@ def build_letters_checkpoint(existing: list[dict], *, run_meta: dict, judgings: 
         raise CheckpointError(f"{run_id} has test-split letters ({len(test_keys)}); the test split stays closed "
                               "until the end of the project. Give --allow-test only for that final run")
 
-    joined, backends = [], []
+    joined, backends, rejudged = [], [], []
     for judging in judgings:
-        j, backend = _join(judging, run_id, frozen_judge)
+        j, backend, swaps = _join(judging, run_id, frozen_judge, current_key_sha)
         joined.append(j)
         backends.append(backend)
+        rejudged += swaps
     run_keys = {r["key"] for r in results}
     for judging, j in zip(judgings, joined):
         stray = sorted(set(j) - run_keys)
@@ -557,7 +588,7 @@ def build_letters_checkpoint(existing: list[dict], *, run_meta: dict, judgings: 
                 missed |= {str(m) for m in rec.get("missed_rows", [])}
                 checklists.append(rec.get("checklist", {}))
             if fingerprint:
-                row |= _letter_fingerprint(key, recs, by_grader, problems)
+                row |= _letter_fingerprint(key, recs, by_grader, problems, current_key_sha)
             for f in ("words", "stock_hits"):  # code-set from the letter itself: the same in every judging
                 seen = {rec.get(f) for _, rec in recs}
                 if len(seen) != 1:
@@ -589,7 +620,7 @@ def build_letters_checkpoint(existing: list[dict], *, run_meta: dict, judgings: 
             "thinking": {t: thinking[t] for t in TIERS if t in thinking},
             "prices_seen": {m: list(prices[m]) for m in used if m in prices},
             "given_by_hand": [h for h in HAND_SETTINGS if h in given_by_hand],
-        },
+        } | ({"rejudged": rejudged} if rejudged else {}),
         "totals": {"letters": len(letters), "cost_usd": round(sum(x["cost_usd"] for x in letters), 6),
                    "seconds": round(sum(x["seconds"] for x in letters), 1),
                    "points_mean": _mean([x["points"] for x in judged]) if judged else None},
@@ -1212,8 +1243,12 @@ def _yes(v) -> str:
     return {True: "yes", False: "no"}.get(v, DASH)
 
 
+TRIAL_BACKENDS = ("vertex", "gemini")  # judge backends paid from the Google trial credits (Opus, Gemini 4 Neon)
+
+
 def _vertex_lines(cps: list[dict]) -> list[str]:
-    return [f"- {c['id']}: {VERTEX_LINE}." for c in cps if "vertex" in c["settings"].get("judge_backends", [])]
+    return [f"- {c['id']}: {VERTEX_LINE}." for c in cps
+            if set(TRIAL_BACKENDS) & set(c["settings"].get("judge_backends", []))]
 
 
 def render_headline(cmp: dict) -> list[str]:

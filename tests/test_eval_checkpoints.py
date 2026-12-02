@@ -141,7 +141,9 @@ def test_allowlist_is_pinned():
                               "checklist")
     assert ec.COMPARABLE_KEYS == ("set", "split", "judge", "scorer_sha256", "judgings")
     assert ec.SETTINGS_KEYS == ("run", "judge_tags", "judge_backends", "commit", "engine", "models", "thinking",
-                                "prices_seen", "given_by_hand")  # given_by_hand: D13, added on purpose in step 2
+                                "prices_seen", "given_by_hand",  # given_by_hand: D13, added on purpose in step 2
+                                "rejudged")  # rejudged: judge-noise plan step 6, added on purpose
+    assert ec.REJUDGED_KEYS == ("key", "stale", "by")
     assert ec.TASK_KEYS == ("model", "calls", "in", "cached", "out", "think", "cost_usd", "ms")
     assert ec.PROBLEM_KEYS == ("n", "low", "high", "lost")
 
@@ -775,6 +777,13 @@ def test_a_vertex_judging_gets_the_trial_deadline_line_and_claude_cli_does_not()
     assert "`v1`: `tag-c1` on `vertex`" in _report([A, b], A, b)
 
 
+def test_a_gemini_judging_gets_the_trial_deadline_line_too():
+    """docs/neon-judge-plan.md: Gemini 4 Neon judgings are paid from the same trial credits."""
+    g = _cp("c1", _letters([9, 7, 8, 8]), run="r2", judge_backends=["gemini"])
+    assert "c1: judged on Vertex: Gemini trial credits, ends 2026-12-30." in _report([A, g], A, g)
+    assert ec.TRIAL_BACKENDS == ("vertex", "gemini")
+
+
 def test_a_price_change_is_noted_in_the_report():
     doubled = dict(PRICES, **{"gemini-pro": (4.0, 24.0, 0.4)})
     md = _report([A, B], A, B, doubled)
@@ -1295,6 +1304,64 @@ def test_ab_mean_scores_the_graders_mean_and_re_adds_each_grader():
     assert row["problems"]["weak_example"]["n"] == 0.25 and row["problems"]["generic"]["lost"] == 0.6
     assert row["checklist"] == {"D2a": "Y", "D4b": "mixed"}  # A says N, B says Y
     assert _row(cp, "logico-ops")["missed_row_ids"] == ["R3"]  # from both graders' issues
+
+
+def _current(old="k1", new=None, rejudged=("logico-ops",)):
+    """today's key SHA per ad: `new` for the ads whose key changed, `old` for the rest (as _fp hashes them)."""
+    return {k: _sha((new if new and k in rejudged else old) + k) for k in KEYS}
+
+
+@pytest.mark.parametrize("order", ["stale-first", "rejudge-first"])
+def test_a_rejudge_under_todays_key_replaces_the_stale_letter(order):
+    """Judge-noise plan step 6: a letter whose answer key changed is re-judged alone and joined with a
+    comma; the re-judge is used, the stale record dropped, and the swap recorded."""
+    full = _fp(_judging())                                                         # key k1 for every ad
+    rejudge = _fp(_judging({"logico-ops": _issues(("generic", "low"))}), key="k2")  # a better letter, key k2
+    halves = [("rep-1", full), ("key2-rep-1", rejudge)]
+    if order == "rejudge-first":
+        halves.reverse()
+    cp = _build(judgings=[halves], current_key_sha=_current(new="k2"))
+    row = _row(cp, "logico-ops")
+    assert row["key_sha"] == _sha("k2logico-ops") and row["points"] == lp.score(_issues(("generic", "low")))
+    assert _row(cp, "acme-dev")["key_sha"] == _sha("k1acme-dev")  # the other letters come from rep-1
+    assert cp["settings"]["rejudged"] == [{"key": "logico-ops", "stale": "rep-1", "by": "key2-rep-1"}]
+    assert cp["comparable"]["judgings"] == 1
+    ec.check_allowlist(cp)
+    assert "rejudged" not in _build(judgings=[[("rep-1", _fp(_judging()))]], current_key_sha=_current())["settings"]
+
+
+@pytest.mark.parametrize("rejudge_key,current", [
+    ("k1", _current()),                        # both judged under today's key: two judgings of one letter
+    ("k3", _current(new="k2")),                 # both under an older key: neither can replace the other
+    ("k2", None),                              # no key to check against: as before step 6
+])
+def test_two_halves_covering_one_letter_are_still_refused(rejudge_key, current):
+    full = _fp(_judging())
+    rejudge = _fp(_judging({"logico-ops": _issues()}), key=rejudge_key)
+    with pytest.raises(ec.CheckpointError, match="rep-1 and key2-rep-1 both cover logico-ops"):
+        _build(judgings=[[("rep-1", full), ("key2-rep-1", rejudge)]], current_key_sha=current)
+
+
+def test_a_saved_current_flag_is_checked_against_todays_key():
+    """`key_current` is saved at merge time; a key changed after that must still make the letter stale."""
+    j = _fp(_judging())  # saved key_current True, key k1
+    _build(judgings=[[("rep-1", j)]], current_key_sha=_current())  # today's key is k1: fine
+    with pytest.raises(ec.CheckpointError, match="logico-ops was judged under an older answer key"):
+        _build(judgings=[[("rep-1", _fp(_judging()))]], current_key_sha=_current(new="k2"))
+
+
+@pytest.mark.parametrize("mutate", [
+    lambda s: s.update(rejudged={"key": "logico-ops"}),                                  # not a list
+    lambda s: s["rejudged"][0].update(why="the key changed"),                            # a key outside the list
+    lambda s: s["rejudged"][0].pop("by"),                                                # all three keys
+    lambda s: s["rejudged"][0].update(stale="Dear Acme, I am"),                          # not a plain name
+])
+def test_the_privacy_guard_checks_the_rejudged_record(mutate):
+    full, rejudge = _fp(_judging()), _fp(_judging({"logico-ops": _issues()}), key="k2")
+    cp = _build(judgings=[[("rep-1", full), ("key2-rep-1", rejudge)]], current_key_sha=_current(new="k2"))
+    mutate(cp["settings"])
+    with pytest.raises(ec.CheckpointError, match="privacy guard"):
+        ec.check_allowlist(cp)
 
 
 def test_ab_mean_needs_the_per_grader_fields_and_both_graders():

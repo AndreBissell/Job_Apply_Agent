@@ -30,6 +30,9 @@ google-genai>=1.0
 openai>=1.0
 # Groq (OpenAI-compatible SDK) — kept as a dormant fallback.
 groq>=0.9
+# Anthropic SDK, Vertex extra: ONLY the eval judge's `vertex` backend
+# (scripts/grading_panel.py, docs/vertex-judge-plan.md). Not used by the app.
+anthropic[vertex]>=2.16
 # Makes Python's TLS use the OS trust store — needed where AV/corporate proxies
 # do TLS interception (the local CA is in the OS store, not certifi's bundle).
 truststore>=0.9
