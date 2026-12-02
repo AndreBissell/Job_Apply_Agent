@@ -23,6 +23,7 @@ fresh judge, twice (graders A and B), with one fresh adjudicator per letter they
     python scripts/grading_panel.py v2-run <tag> --judge v1        # one fresh judge per packet -> answers/<A|B>/
     #   (--judge v1: refuse to start unless this is the frozen judge evals/results/v2/judge-v1.json)
     #   (--backend vertex: Claude Opus on Vertex AI, paid, capped by --max-usd; docs/vertex-judge-plan.md)
+    #   (--backend gemini: Gemini 4 Neon on Vertex AI, paid, capped by --max-usd; docs/neon-judge-plan.md)
     python scripts/grading_panel.py v2-check <tag>                 # missing / malformed answers
     python scripts/grading_panel.py v2-disagreements <tag>         # -> disagreements/<lid>.json
     python scripts/grading_panel.py v2-run <tag> --stage adjudicate  # one fresh adjudicator per file
@@ -39,6 +40,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import functools
 import hashlib
 import json
 import os
@@ -1113,6 +1115,10 @@ def cmd_v2_picks(args) -> int:
 
 JUDGE_MODEL = "claude-opus-5-5"  # a full id: an alias such as "opus" moves when a new model ships
 JUDGE_EFFORT = "high"
+JUDGE_GEMINI_MODEL = "gemini-4-neon"  # the `gemini` backend's judge (docs/neon-judge-plan.md, judge neon-v1)
+JUDGE_GEMINI_THINKING = "medium"  # its thinking level (owner, 2026-12-02: decision 2), recorded as `effort`
+JUDGE_MODELS = {"claude-cli": JUDGE_MODEL, "vertex": JUDGE_MODEL, "gemini": JUDGE_GEMINI_MODEL}
+PAID_BACKENDS = ("vertex", "gemini")  # billed to the Google Cloud project: --max-usd caps them
 JUDGE_TIMEOUT = 1200  # seconds for one judge
 JUDGE_ATTEMPTS = 2  # a judge that fails or answers in the wrong shape is replaced by a fresh one
 JUDGE_DIR = Path(tempfile.gettempdir()) / "letter-judge"  # claude-cli's working folder: empty, neutral name
@@ -1278,11 +1284,14 @@ def _sha(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
-def judge_version(backend: str, cli: str, examples: str | None = None) -> dict:
+def judge_version(backend: str, cli: str, examples: str | None = None, effort: str | None = None) -> dict:
     """What makes two judges the same judge (metrics plan §6.5). Grading and adjudicating share one
     version, so a panel's answer files can be checked against each other. `examples` is the worked
-    examples file's text (None: no examples)."""
-    return {"backend": backend, "model": JUDGE_MODEL, "effort": JUDGE_EFFORT, "cli_version": cli,
+    examples file's text (None: no examples). The model is the backend's; `effort` is Claude's effort
+    or Gemini's thinking level (None: the backend's default)."""
+    if effort is None:
+        effort = JUDGE_GEMINI_THINKING if backend == "gemini" else JUDGE_EFFORT
+    return {"backend": backend, "model": JUDGE_MODELS.get(backend, JUDGE_MODEL), "effort": effort, "cli_version": cli,
             "standard_sha256": _sha(STANDARD_V2.read_text(encoding="utf-8")),
             "instructions_sha256": _sha(JUDGE_SYSTEM + "".join(JUDGE_TASKS[s] for s in sorted(JUDGE_TASKS))),
             "examples_sha256": _sha(examples) if examples else None}
@@ -1306,7 +1315,7 @@ def judge_label(version: dict) -> str:
     if version.get("backend") in (None, "not recorded"):
         return "backend not recorded (Claude Code subagents)"
     ex = version.get("examples_sha256")
-    tool = "SDK" if version["backend"] == "vertex" else "CLI"
+    tool = "SDK" if version["backend"] in PAID_BACKENDS else "CLI"
     return (f"{version['backend']} `{version['model']}`, effort {version['effort']}, {tool} {version['cli_version']}, "
             f"standard {version['standard_sha256'][:8]}, instructions {version['instructions_sha256'][:8]}, "
             f"examples {ex[:8] if ex else 'none'}")
@@ -1482,18 +1491,139 @@ def run_vertex(prompt: str, schema: dict) -> tuple[dict, dict]:
                     "request_id": getattr(msg, "_request_id", None)}
 
 
-BACKENDS = {"claude-cli": run_claude_cli, "vertex": run_vertex}
+# The `gemini` backend (docs/neon-judge-plan.md): the same judge text sent to Gemini 4 Neon on Vertex
+# AI, paid from the Google Cloud project (the trial credits until 2026-12-30). A different model is a
+# different frozen judge (`neon-v1`), never `v1`; its scores never compare with v1's. Spend stays out of
+# the app's llm_usage, as for `vertex`: each answer file records its tokens and USD, --max-usd caps a run.
+# Caching is Gemini's implicit prefix cache only (decision 3): no cache code, the cached count is recorded.
+
+JUDGE_GEMINI_LOCATION = os.environ.get("JUDGE_GEMINI_LOCATION", "global")
+JUDGE_GEMINI_MAX_TOKENS = 65536  # the answer plus thinking: the model's own ceiling
+JUDGE_GEMINI_BACKOFF = 20  # seconds to wait after a 429 / 5xx / network error before a fresh judge is tried
+JUDGE_GEMINI_LEVELS = ("low", "medium", "high")  # v2-run --thinking (step 3's comparison); XHIGH never
+# USD per 1M tokens for gemini-4-neon on the global endpoint, from Google's Vertex AI pricing page
+# (2026-12-02): input $3.00, output incl. thinking $15.00, cached input (implicit cache read) $0.15. The
+# page lists a cache write at $3.75 only from 2027-01-12, after the trial, so a write is priced as input.
+JUDGE_PRICES[JUDGE_GEMINI_MODEL] = (3.00, 15.00, 3.00, 0.15)
+GEMINI_TOKEN_FIELDS = {"input": "prompt_token_count", "cached": "cached_content_token_count",
+                       "output": "candidates_token_count", "thinking": "thoughts_token_count"}
+GEMINI_TRANSIENT = (408, 429)  # client-side codes a later judge may get past; any other 4xx stops the run
+
+_gemini = None
+_gemini_lock = threading.Lock()
+
+
+def gemini_tokens(usage) -> dict[str, int]:
+    """The call's token counts (input includes the cached part; output excludes thinking)."""
+    return {k: int(getattr(usage, f, None) or 0) for k, f in GEMINI_TOKEN_FIELDS.items()}
+
+
+def gemini_cost(usage) -> float:
+    """Estimated USD of one Gemini call from its usage metadata: uncached input at the input price,
+    the cached part at the cache-read price, answer and thinking at the output price."""
+    p_in, p_out, _, p_read = JUDGE_PRICES[JUDGE_GEMINI_MODEL]
+    n = gemini_tokens(usage)
+    return ((n["input"] - n["cached"]) * p_in + n["cached"] * p_read + (n["output"] + n["thinking"]) * p_out) / 1_000_000
+
+
+def _gemini_client():
+    """One google-genai client for the run, on Vertex AI with ADC (as app/llm/client.py)."""
+    global _gemini
+    with _gemini_lock:
+        if _gemini is None:
+            from dotenv import load_dotenv
+
+            load_dotenv(ROOT / ".env")
+            project = os.environ.get("GOOGLE_CLOUD_PROJECT")
+            if not project:
+                raise StopRun("GOOGLE_CLOUD_PROJECT is not set (put it in .env)")
+            try:
+                import truststore
+
+                truststore.inject_into_ssl()  # this machine's TLS interception, as in app/llm/client.py
+            except Exception:  # noqa: BLE001 — optional TLS helper: without it, the default trust store
+                pass
+            from google import genai
+            from google.genai import types
+
+            _gemini = genai.Client(vertexai=True, project=project, location=JUDGE_GEMINI_LOCATION,
+                                   http_options=types.HttpOptions(timeout=JUDGE_TIMEOUT * 1000))  # ms
+        return _gemini
+
+
+def _gemini_backoff() -> None:
+    time.sleep(JUDGE_GEMINI_BACKOFF)
+
+
+def run_gemini(prompt: str, schema: dict, thinking: str | None = None) -> tuple[dict, dict]:
+    """One fresh judge on Gemini 4 Neon through Vertex AI: JUDGE_SYSTEM and the prompt (the same text),
+    the thinking level (`thinking`, default JUDGE_GEMINI_THINKING), the answer held to the schema, no
+    temperature (Google's advice for Gemini 3+), no tools and no fallback model. Returns (answer, call
+    facts with tokens and USD)."""
+    import httpx
+    from google.auth.exceptions import GoogleAuthError
+    from google.genai import errors, types
+
+    level = (thinking or JUDGE_GEMINI_THINKING).lower()
+    if level not in JUDGE_GEMINI_LEVELS:
+        raise StopRun(f"thinking level {level!r} is not one of {', '.join(JUDGE_GEMINI_LEVELS)}")
+    client = _gemini_client()
+    config = types.GenerateContentConfig(
+        system_instruction=JUDGE_SYSTEM, response_mime_type="application/json", response_json_schema=schema,
+        thinking_config=types.ThinkingConfig(thinking_level=types.ThinkingLevel(level.upper())),
+        max_output_tokens=JUDGE_GEMINI_MAX_TOKENS)
+    start = time.monotonic()
+    try:
+        resp = client.models.generate_content(model=JUDGE_GEMINI_MODEL, contents=prompt, config=config)
+    except errors.ClientError as e:
+        if e.code in GEMINI_TRANSIENT:
+            _gemini_backoff()
+            raise JudgeError(f"Gemini {e.code}: {str(e)[:300]}") from None
+        raise StopRun(f"Vertex refused the request ({e.code}): {str(e)[:300]}") from None
+    except GoogleAuthError as e:
+        raise StopRun(f"Vertex refused the request ({type(e).__name__}): {str(e)[:300]}") from None
+    except (errors.ServerError, httpx.TransportError, ConnectionError, TimeoutError) as e:  # 5xx / network
+        _gemini_backoff()
+        raise JudgeError(f"Gemini: {type(e).__name__}: {str(e)[:300]}") from None
+    usd = gemini_cost(resp.usage_metadata)
+    model = (resp.model_version or "").split("@")[0]
+    if model != JUDGE_GEMINI_MODEL:
+        raise JudgeError(f"answered by {model or 'no model'}, not {JUDGE_GEMINI_MODEL}", usd)
+    if not resp.candidates:
+        block = getattr(resp.prompt_feedback, "block_reason", None)
+        raise JudgeError(f"no answer (prompt blocked: {getattr(block, 'value', block)})", usd)
+    cand = resp.candidates[0]
+    finish = getattr(cand.finish_reason, "value", cand.finish_reason)
+    if finish != "STOP":
+        raise JudgeError(f"stopped early: {finish}", usd)
+    parts = (cand.content.parts if cand.content else None) or []
+    try:
+        answer = json.loads("".join(p.text for p in parts if p.text and not getattr(p, "thought", False)))
+    except json.JSONDecodeError:
+        raise JudgeError("the answer is not JSON", usd) from None
+    if not isinstance(answer, dict):
+        raise JudgeError("no structured answer", usd)
+    return answer, {"seconds": round(time.monotonic() - start), "models_used": [resp.model_version],
+                    "usd": round(usd, 4), "tokens": gemini_tokens(resp.usage_metadata),
+                    "response_id": resp.response_id}
+
+
+BACKENDS = {"claude-cli": run_claude_cli, "vertex": run_vertex, "gemini": run_gemini}
 
 
 def backend_version(backend: str) -> str:
-    """The judge version's `cli_version` field: the CLI's version, or the SDK's for vertex (so an SDK
-    upgrade shows as drift from a frozen judge)."""
+    """The judge version's `cli_version` field: the CLI's version, or the SDK's for vertex and gemini
+    (so an SDK upgrade shows as drift from a frozen judge)."""
     if backend == "claude-cli":
         return cli_version()
     if backend == "vertex":
         import anthropic
 
         return f"anthropic {anthropic.__version__}"
+    if backend == "gemini":
+        from google import genai
+
+        return f"google-genai {genai.__version__}"
     return "-"
 
 
@@ -1613,21 +1743,26 @@ def cmd_v2_run(args) -> int:
         return 0
     if args.backend == "claude-cli":
         _check_judge_dir()
+    run_backend, thinking = BACKENDS[args.backend], getattr(args, "thinking", None)
+    if thinking:  # gemini only: another level is another judge, recorded as its effort
+        if args.backend != "gemini":
+            raise SystemExit("--thinking is for --backend gemini only; nothing was started")
+        run_backend = functools.partial(run_backend, thinking=thinking)
     use = not args.no_examples and CALIBRATION_EXAMPLES.exists()
     examples = load_examples(CALIBRATION_EXAMPLES) if use else None
     version = judge_version(args.backend, backend_version(args.backend),
-                            CALIBRATION_EXAMPLES.read_text(encoding="utf-8") if use else None)
+                            CALIBRATION_EXAMPLES.read_text(encoding="utf-8") if use else None, thinking)
     if args.judge:  # before any judge starts: a frozen judge's results only compare with the same judge's
         drift = version_drift(pinned_judge(args.judge), version)
         if drift:
             raise SystemExit(f"This is not judge {args.judge}; nothing was started. Differs in:\n  " + "\n  ".join(drift))
         print(f"Judge {args.judge}: every field matches the frozen version")
-    budget = Budget(args.max_usd) if args.backend == "vertex" else None  # the CLI's cost is notional
+    budget = Budget(args.max_usd) if args.backend in PAID_BACKENDS else None  # the CLI's cost is notional
     print(f"{len(todo)} fresh judge(s), {args.jobs} at a time. Judge: {judge_label(version)}"
           + (f". Spend cap ${budget.cap:.2f} (estimated)" if budget else ""))
     failed, limit, stop = [], None, threading.Event()
     with ThreadPoolExecutor(max_workers=args.jobs) as pool:
-        futures = {pool.submit(_judge_one, BACKENDS[args.backend], version, args.stage, panel, mapping[lid],
+        futures = {pool.submit(_judge_one, run_backend, version, args.stage, panel, mapping[lid],
                                lid, path, dis, examples, stop, budget): path for lid, path, dis in todo}
         for fut in as_completed(futures):
             try:
@@ -2238,7 +2373,10 @@ def main() -> int:
     p.add_argument("--half", choices=HALVES, help="just one half of the calibration split")
     p.add_argument("--jobs", type=int, default=3, help="judges at a time")
     p.add_argument("--max-usd", type=float, default=JUDGE_MAX_USD,
-                   help="vertex: start no new judge once the run's estimated spend reaches this")
+                   help="vertex, gemini: start no new judge once the run's estimated spend reaches this")
+    p.add_argument("--thinking", choices=JUDGE_GEMINI_LEVELS,
+                   help=f"gemini only: the thinking level (default {JUDGE_GEMINI_THINKING}); another level is "
+                        "another judge")
     p.add_argument("--redo", action="store_true", help="replace answers already there")
     p.add_argument("--no-examples", action="store_true", help="the standard alone, without the worked examples")
     p.add_argument("--judge", metavar="NAME",

@@ -1,6 +1,6 @@
 # Neon judge plan (branch `vertex-judge-test`)
 
-Status: DRAFT v0.1 (2026-12-02), for the owner's review.
+Status: v0.2 (2026-12-02), approved by the owner (decisions 1–7 AGREED as recommended).
 
 ## Goal
 
@@ -78,27 +78,27 @@ are never compared with v1's.
 
 ## Decisions for the owner
 
-1. **Name.** Recommended: `neon-v1` (file `evals/results/v2/judge-neon-v1.json`, backend `gemini`).
-2. **Thinking level.** Recommended (owner's suggestion, 2026-12-02): **MEDIUM**. Neon is the
+1. **Name.** AGREED (owner, 2026-12-02): `neon-v1` (file `evals/results/v2/judge-neon-v1.json`, backend `gemini`).
+2. **Thinking level.** AGREED (owner, 2026-12-02): **MEDIUM**, with the single HIGH retry below. Neon is the
    between-checkpoints judge, so it needs to be consistent and cheap more than it needs to be the best;
    every finished implementation is still confirmed by Opus. MEDIUM should cut cost and time.
    - The smoke test (step 3) measures MEDIUM against HIGH on the same letter before calibration starts.
    - The level is fixed **before** calibration. Agreed now, in advance: if MEDIUM fails the decision-4
      bar, calibration is run once more at HIGH. Nothing else is changed, and XHIGH is never tried.
    - The level goes into the judge's version record (`effort`), so a change shows as drift.
-3. **Caching.** Recommended: **implicit caching only**. Gemini caches repeated prompt starts by itself,
+3. **Caching.** AGREED: **implicit caching only**. Gemini caches repeated prompt starts by itself,
    so this needs no code; each answer file records the cached token count. Explicit context caches add
    storage costs and code for a saving of about $0.07 a call.
-4. **Pass bar.** Recommended: the same as for v1 and the Vertex judge. v1's stage-8 `v2-agreement`
+4. **Pass bar.** AGREED: the same as for v1 and the Vertex judge. v1's stage-8 `v2-agreement`
    bars against the owner's labels, per half. Neon gets measured, not tuned: if it fails, we drop it
    and stay on v1. Its letter-by-letter match with Opus is reported for the owner to read; it doesn't
    decide pass or fail.
-5. **Neon judgings per experiment.** Recommended: **one**. A second one is run only when the result is
+5. **Neon judgings per experiment.** AGREED: **one**. A second one is run only when the result is
    within the noise of the keep line (a close call), to avoid keeping noise.
-6. **When Neon and Opus disagree.** Recommended: **Opus wins.** If Neon said "keep" and the Opus
+6. **When Neon and Opus disagree.** AGREED: **Opus wins.** If Neon said "keep" and the Opus
    checkpoint says it's no better than c6, the change isn't kept, and the disagreement is logged here.
    Two disagreements in a row means we stop trusting Neon and look at why.
-7. **Spend ceiling.** Recommended: `--max-usd` stays at $30 per run, plus a running total kept in this
+7. **Spend ceiling.** AGREED: `--max-usd` stays at $30 per run, plus a running total kept in this
    plan's Decision log. Ceiling for all Neon judging: **US$150** (owner, 2026-12-02), out of about
    US$210–220 of credits. That leaves about $60–70 for writer runs on the same credits.
 
@@ -107,10 +107,24 @@ are never compared with v1's.
 ### Step 0. Access probe. PAID, about $0.003. DONE 2026-12-02
 See Context. Neon answers on the judge's project with structured JSON at thinking HIGH.
 
-### Step 1. Baseline test count. Free.
-Run the full suite before any code and record the count.
+### Step 1. Baseline test count. Free. DONE 2026-12-02
+Full suite before any code: **2330 passed** (113 s), with the owner's uncommitted judge-noise work in the
+working tree.
 
-### Step 2. Build the `gemini` backend. Free (code + tests with a fake client).
+### Step 2. Build the `gemini` backend. Free (code + tests with a fake client). DONE 2026-12-02
+**Result:** grading_panel.py: `run_gemini(prompt, schema, thinking=None)`, `gemini_cost`, `gemini_tokens`,
+`JUDGE_GEMINI_MODEL` / `JUDGE_GEMINI_THINKING` ("medium") / `JUDGE_MODELS` / `PAID_BACKENDS`,
+`JUDGE_PRICES["gemini-4-neon"] = (3.00, 15.00, 3.00, 0.15)` (Google's Vertex AI pricing page, global
+endpoint, 2026-12-02; its $3.75 cache write starts 2027-01-12, after the trial, so a write is priced as
+input), `backend_version("gemini")` = `google-genai 2.8.0`, `BACKENDS["gemini"]`, and `v2-run --thinking
+low|medium|high` (gemini only, refused for the Claude backends; the level reaches the call and the judge's
+`effort`, so another level is another judge). `--max-usd` and the "SDK" label cover both paid backends.
+Errors: 429 / 408 / 5xx / network → a 20 s wait, then `JudgeError` (a fresh judge); any other 4xx, an ADC
+error or no project → `StopRun`. eval_checkpoints.py: `TRIAL_BACKENDS = ("vertex", "gemini")` for the
+trial-credit line (that hunk only; the owner's judge-noise edits in the file stay unstaged). Full suite
+**2360 passed** (2330 + 30 new: 29 in test_grading_panel_v2.py, 1 in test_eval_checkpoints.py). No
+existing test changed, skipped or loosened.
+
 - `run_gemini(prompt, schema)` in grading_panel.py. It uses google-genai (already installed).
   - Client: `genai.Client(vertexai=True, project=GOOGLE_CLOUD_PROJECT, location=JUDGE_GEMINI_LOCATION
     or "global")`.
@@ -196,8 +210,8 @@ If kept:
 ## Done when
 
 - [x] Access probe passed (step 0).
-- [ ] Step 1 baseline count recorded; the ENTIRE suite passes after the code (no paid call in any test).
-- [ ] New tests for the gemini backend (step 2 list); no existing test weakened (none deleted, skipped,
+- [x] Step 1 baseline count recorded; the ENTIRE suite passes after the code (no paid call in any test).
+- [x] New tests for the gemini backend (step 2 list); no existing test weakened (none deleted, skipped,
       xfailed or loosened; any changed test listed here with its reason).
 - [ ] Smoke test passed; billing shows it against the credits.
 - [ ] Three calibration judgings done, the step-5 numbers here, the owner's decision recorded.
@@ -232,3 +246,12 @@ The Claude CLI judge (v1) has no deadline.
   **US$150**. Thinking level: owner suggests **MEDIUM** (cheaper and faster, fine for a between-
   checkpoints judge). Step 3 now measures MEDIUM vs HIGH; a single retry at HIGH is agreed in advance
   if MEDIUM fails calibration.
+- 2026-12-02: **plan approved (v0.2)** (owner). Decisions 1–7 AGREED as recommended: `neon-v1` / backend
+  `gemini`; thinking MEDIUM with one pre-agreed HIGH retry; implicit caching only; v1's agreement bars;
+  one judging per experiment (two on a close call); Opus wins; $30 per run, US$150 in all. Also agreed:
+  the trial-credit line in eval_checkpoints.py (`_vertex_lines`) covers `gemini` judgings too, staged
+  on its own (only that hunk; the owner's uncommitted judge-noise edits in that file stay unstaged).
+- 2026-12-02: **steps 1–2 done.** Baseline 2330; the `gemini` backend and 30 tests, suite 2360. Neon
+  prices confirmed from Google's Vertex AI pricing page (the manual check can be ticked once the owner
+  has looked too). Neon spend so far: **$0.003** (the probe). Next: the paid smoke test (step 3, about
+  $0.70), with the owner's go-ahead.

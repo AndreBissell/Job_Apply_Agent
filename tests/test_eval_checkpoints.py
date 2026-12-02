@@ -775,6 +775,13 @@ def test_a_vertex_judging_gets_the_trial_deadline_line_and_claude_cli_does_not()
     assert "`v1`: `tag-c1` on `vertex`" in _report([A, b], A, b)
 
 
+def test_a_gemini_judging_gets_the_trial_deadline_line_too():
+    """docs/neon-judge-plan.md: Gemini 4 Neon judgings are paid from the same trial credits."""
+    g = _cp("c1", _letters([9, 7, 8, 8]), run="r2", judge_backends=["gemini"])
+    assert "c1: judged on Vertex: Gemini trial credits, ends 2026-12-30." in _report([A, g], A, g)
+    assert ec.TRIAL_BACKENDS == ("vertex", "gemini")
+
+
 def test_a_price_change_is_noted_in_the_report():
     doubled = dict(PRICES, **{"gemini-pro": (4.0, 24.0, 0.4)})
     md = _report([A, B], A, B, doubled)

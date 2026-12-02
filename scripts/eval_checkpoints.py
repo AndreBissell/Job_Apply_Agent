@@ -1212,8 +1212,12 @@ def _yes(v) -> str:
     return {True: "yes", False: "no"}.get(v, DASH)
 
 
+TRIAL_BACKENDS = ("vertex", "gemini")  # judge backends paid from the Google trial credits (Opus, Gemini 4 Neon)
+
+
 def _vertex_lines(cps: list[dict]) -> list[str]:
-    return [f"- {c['id']}: {VERTEX_LINE}." for c in cps if "vertex" in c["settings"].get("judge_backends", [])]
+    return [f"- {c['id']}: {VERTEX_LINE}." for c in cps
+            if set(TRIAL_BACKENDS) & set(c["settings"].get("judge_backends", []))]
 
 
 def render_headline(cmp: dict) -> list[str]:
