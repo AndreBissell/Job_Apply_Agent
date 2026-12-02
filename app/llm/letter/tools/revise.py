@@ -23,7 +23,15 @@ from app.llm.letter.tools.generate import call_writer, draft_summary
 from app.llm.letter.tools.style_lint import MAX_WORDS, word_count
 
 _HOW_TO_FIX = {
-    "claims": "a claim the profile doesn't back: reword it to what the cited profile text actually says, or cut it",
+    "claims": (
+        "a claim the profile doesn't back: reword it to what the cited profile text actually says, or cut "
+        "it. Before cutting, check whether the sentence is what addresses a MUST ADDRESS requirement in the "
+        "LETTER PLAN. If it is, don't cut it: rewrite it as the backed fact, told as the profile says it, "
+        "plus a readiness link that names the ad's ask and adds no fact, so the requirement stays "
+        "addressed. The link looks forward (what the candidate is ready to do or would bring), never back "
+        "(\"taught me\", \"showed me\", \"required me to\"), and is worded differently from the letter's "
+        "other links"
+    ),
     "requirements": "a must-address requirement the letter misses: add it, using only its evidence from the LETTER PLAN",
     "style": "a style rule broken: fix it without changing what the letter claims",
 }

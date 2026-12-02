@@ -315,7 +315,37 @@ def _is_current(rec: dict, key: str, current: dict[str, str] | None) -> bool:
     return current is None or key not in current or rec.get("key_sha") == current[key]
 
 
-def _join(judging: list[tuple[str, dict]], run_id: str, frozen: dict,
+# What every half of a run split into parallel halves must share: the same code, settings and split.
+HALF_FIELDS = ("engine", "strong_model", "split", "models", "thinking", "commit")
+
+
+def join_run_halves(metas: list[dict]) -> dict:
+    """One run.json from the halves of a run made as parallel letter runs (each with its own label and
+    different ads). They must agree on every HALF_FIELDS value and cover different ads; the joined run's
+    id is the halves' ids joined with "+" (a plain name for the privacy guard), and it keeps them in
+    `halves` so each judge record can belong to any half."""
+    if len(metas) < 2:
+        raise CheckpointError("joining run halves needs at least two runs")
+    first = metas[0]
+    for m in metas[1:]:
+        odd = [f for f in HALF_FIELDS if m.get(f) != first.get(f)]
+        if odd:
+            raise CheckpointError(f"run halves {first['run_id']} and {m['run_id']} differ in {', '.join(odd)}: "
+                                  "they are not one run")
+    seen: dict[str, str] = {}
+    for m in metas:
+        for r in m["results"]:
+            if r["key"] in seen:
+                raise CheckpointError(f"run halves {seen[r['key']]} and {m['run_id']} both have {r['key']}; "
+                                      "halves must cover different ads")
+            seen[r["key"]] = m["run_id"]
+    ids = [m["run_id"] for m in metas]
+    return {**first, "run_id": "+".join(ids), "halves": ids,
+            "created_at": min(m.get("created_at") or "" for m in metas) or None,
+            "results": [r for m in metas for r in m["results"]]}
+
+
+def _join(judging: list[tuple[str, dict]], run_ids: list[str], frozen: dict,
           current: dict[str, str] | None = None) -> tuple[dict, str, list[dict]]:
     """One judging from one or more tags (halves covering different letters). Checks every record's
     judge block against the frozen judge, and that no two halves cover the same ad, with one
@@ -339,8 +369,9 @@ def _join(judging: list[tuple[str, dict]], run_id: str, frozen: dict,
                     swaps.append({"key": key, "stale": tag, "by": owner[key]})
                     continue
                 swaps.append({"key": key, "stale": owner[key], "by": tag})
-            if rec.get("run") not in (None, run_id):
-                raise CheckpointError(f"judge-{tag}.json's {key} is a letter of run {rec.get('run')}, not {run_id}")
+            if rec.get("run") not in (None, *run_ids):
+                raise CheckpointError(f"judge-{tag}.json's {key} is a letter of run {rec.get('run')}, "
+                                      f"not {' or '.join(run_ids)}")
             blocks = rec.get("judge") or []
             if not blocks:
                 raise CheckpointError(f"judge-{tag}.json's {key} has no judge block")
@@ -513,7 +544,7 @@ def build_letters_checkpoint(existing: list[dict], *, run_meta: dict, judgings: 
 
     joined, backends, rejudged = [], [], []
     for judging in judgings:
-        j, backend, swaps = _join(judging, run_id, frozen_judge, current_key_sha)
+        j, backend, swaps = _join(judging, run_meta.get("halves") or [run_id], frozen_judge, current_key_sha)
         joined.append(j)
         backends.append(backend)
         rejudged += swaps

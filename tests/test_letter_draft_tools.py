@@ -982,6 +982,74 @@ def test_writer_prompt_has_the_apply_evidence_rules_and_keeps_the_old_ones(db, f
         assert needle in system, needle
 
 
+def test_writer_prompt_has_the_grounding_rules_for_methods_interest_and_employer_words(db, fake):
+    """E4 arm 2 (plans/writer-thinking/plan.md): the stretches a lower-thinking writer made in
+    the judged run: a method or soft skill the entry doesn't describe, a fact carried by a
+    sentence of interest, "this" sliding onto another skill, an acronym the ad left short."""
+    state, ctx = _fresh(db)
+    system = gen.writer_system_prompt(ctx)
+    for needle in (
+        "How the candidate did something is a claim too",
+        "A sentence of interest or intent cannot carry a fact",
+        "stays on the same skill and the same entry",
+        "don't spell out an acronym the ad leaves short",
+        "when a sentence of interest also says what the candidate did or knows, list that part",
+    ):
+        assert needle in system, needle
+
+
+def test_writer_prompt_names_every_must_address_ask_in_a_readiness_link(db, fake):
+    """E4 arm 3 (plans/writer-thinking/plan.md): arm 2 left must-cover rows out when the
+    evidence didn't say the ad's words: it wrote the ask as a past fact (flagged and cut),
+    or told related work without naming the ask (not addressed). Keep the fact literal and
+    name the ask in the link; name listed skills a row asks for as skills."""
+    state, ctx = _fresh(db)
+    system = gen.writer_system_prompt(ctx)
+    for needle in (
+        "Name every MUST ADDRESS ask",
+        "related work told without naming what the ad asks for does not address it",
+        "Keep the fact literal and put the ad's words in the link",
+        "Never turn the ad's words into something the candidate did",
+        "don't drop a listed skill the requirement asks for",
+        "A MUST ADDRESS requirement is never left out",
+        "is not such a sentence and is fine",  # a readiness link is not a fact-carrying intent line
+    ):
+        assert needle in system, needle
+    # The old wording read as "never name the skill"; it must not come back.
+    assert "Name the work and let it show the skill" not in system
+    assert "or leave the requirement out" not in system
+
+
+def test_writer_prompt_links_look_forward_and_vary(db, fake):
+    """E4 arm 4 (plans/writer-thinking/plan.md): arm 3's links looked back ("taught me",
+    "required me to"), which the judge read as untrue, and its single example phrase
+    ("prepares me to") became a stock phrase. Links look forward, in varied wording."""
+    state, ctx = _fresh(db)
+    system = gen.writer_system_prompt(ctx)
+    for needle in (
+        "A readiness link that looks forward",
+        "A link that looks back (\"taught me\"",
+        "so it needs an entry that says it",
+        "Word each link in the letter differently rather than reusing one phrase",
+    ):
+        assert needle in system, needle
+    # The one prescribed phrase that turned into a stock phrase must not come back.
+    assert "prepares me to" not in system
+
+
+def test_revise_claims_fix_rewrites_a_requirement_carrying_sentence_instead_of_cutting(db, fake):
+    """A failed claims check must not cost a must-cover row: arm 2's reviser cut the only
+    sentence covering one and ran out of drafts (plans/writer-thinking/plan.md)."""
+    state, ctx = _failed_state(db, fake)  # claims failed
+    execute_tool(ctx, state, "revise_letter", rev.revise_letter)
+    must_fix = fake.calls[0]["user"].split("=== TASK ===")[1].split("MUST FIX:")[1]
+    assert "Before cutting, check whether the sentence is what addresses a MUST ADDRESS requirement" in must_fix
+    assert "readiness link that names the ad's ask and adds no fact" in must_fix
+    assert "The link looks forward" in must_fix
+    assert "worded differently from the letter's other links" in must_fix
+    assert "prepares me to" not in must_fix
+
+
 def test_revise_task_block_keeps_the_employer_link_and_the_specific_close(db, fake):
     state, ctx = _failed_state(db, fake)
     execute_tool(ctx, state, "revise_letter", rev.revise_letter)

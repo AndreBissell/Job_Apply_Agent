@@ -2549,20 +2549,26 @@ def cmd_checkpoint(args) -> int:
 
 
 def _build_letters_checkpoint(ec, args, existing: list[dict]) -> dict:
-    run_dir = RUNS_DIR / args.run_id
-    meta_path = run_dir / "run.json"
-    if not meta_path.exists():
-        raise ec.CheckpointError(f"no {_rel(meta_path)}")
-    run_meta = json.loads(meta_path.read_text(encoding="utf-8"))
+    # A run made as parallel halves (each its own label, different ads) is named "half-a,half-b".
+    run_dirs = [RUNS_DIR / r.strip() for r in args.run_id.split(",") if r.strip()]
+    metas = []
+    for run_dir in run_dirs:
+        meta_path = run_dir / "run.json"
+        if not meta_path.exists():
+            raise ec.CheckpointError(f"no {_rel(meta_path)}")
+        metas.append(json.loads(meta_path.read_text(encoding="utf-8")))
+    run_meta = metas[0] if len(metas) == 1 else ec.join_run_halves(metas)
     if not args.judge:
         raise ec.CheckpointError("a letters checkpoint needs at least one --judge TAG[,TAG]")
     judgings = []
     for spec in args.judge:
         judging = []
         for tag in (t.strip() for t in spec.split(",") if t.strip()):
-            f = run_dir / f"judge-{tag}.json"
-            if not f.exists():
-                raise ec.CheckpointError(f"no {_rel(f)}")
+            found = [d / f"judge-{tag}.json" for d in run_dirs if (d / f"judge-{tag}.json").exists()]
+            if len(found) != 1:
+                where = " or ".join(_rel(d / f"judge-{tag}.json") for d in run_dirs)
+                raise ec.CheckpointError(f"no {where}" if not found else f"judge-{tag}.json is in more than one half")
+            f = found[0]
             judging.append((tag, json.loads(f.read_text(encoding="utf-8"))))
         judgings.append(judging)
     frozen_path = RESULTS_DIR / f"judge-{args.frozen_judge}.json"
@@ -2788,7 +2794,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.set_defaults(fn=cmd_plant)
 
     p = add("checkpoint", help="v2: record a finished experiment once -> evals/results/v2/checkpoints.jsonl")
-    p.add_argument("run_id", nargs="?", help="the run (not with --measure)")
+    p.add_argument("run_id", nargs="?", help="the run (not with --measure); a run made as parallel halves: "
+                                               "the halves joined with a comma")
     p.add_argument("--judge", action="append", metavar="TAG[,TAG]",
                    help="one judging; halves covering different letters joined with a comma; "
                         "give it twice to average two judgings")
