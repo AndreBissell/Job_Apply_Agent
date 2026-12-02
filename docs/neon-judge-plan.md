@@ -1,6 +1,21 @@
 # Neon judge plan (branch `vertex-judge-test`)
 
-Status: v0.2 (2026-12-02), approved by the owner (decisions 1–7 AGREED as recommended).
+Status: v0.4 (2026-12-02), approved by the owner. v0.3 added a second candidate, Gemini 4 Hydrogen;
+v0.4 runs it at **thinking MEDIUM** (like Neon), and the owner decides the step-4 outcome from the
+reports (decisions 8–9, steps 3b, 3c and 4).
+
+**Where we are (2026-12-02), read this first after a context reset:**
+- Steps 0–3 and 3b DONE. The `gemini` backend (Neon) is committed (`4601f44`); `--model` for Hydrogen
+  (step 3b) is committed with this plan's v0.3–v0.4 edits; suite **2371 passed**. Panels
+  `neon-smoke-med` / `neon-smoke-high` judged and merged (gitignored). Gemini judging spend so far: **about
+  $1.00**.
+- The owner's uncommitted judge-noise work (CLAUDE.md, docs/judge-noise-plan.md, checkpoints.jsonl,
+  eval_checkpoints.py, letter_lab.py, test_eval_checkpoints.py, future_work/…, plans/,
+  dev-agent-think-med.md) is NOT part of this task: never stage or edit it. Stage only this task's hunks.
+- **Next: step 3c**, PAID (~$0.20): one Hydrogen judge call at MEDIUM. **Needs the owner's go-ahead**;
+  so does step 4.
+- Waiting on the owner meanwhile: Cloud Billing check (the ~$1 should show against the trial credits),
+  and confirming the step-4 order in decision 9 (Hydrogen alone first) before step 4.
 
 ## Goal
 
@@ -20,6 +35,11 @@ The owner's split (2026-12-02):
 Neon is a **new, separate frozen judge** (working name `neon-v1`). It never replaces v1, and its scores
 are never compared with v1's.
 
+**v0.3–v0.4 (owner, 2026-12-02): two candidates.** The owner's concern is cost and time per judging, and
+this is an intermittent judge, so the smaller **Gemini 4 Hydrogen at thinking MEDIUM** (`hydrogen-v1`) is
+tried, with **Neon at MEDIUM** (`neon-v1`) as the fallback. The owner decides from the step-4 reports which
+one finishes calibration (decision 9). Below, "Neon" in steps 5–8 means whichever judge is chosen.
+
 ## Context (checked 2026-12-02)
 
 - **The model.** Gemini 4 Neon, released 2026-11-18, model id `gemini-4-neon`. Google calls it a fast
@@ -30,6 +50,19 @@ are never compared with v1's.
     thinking + output tokens per answer.
   - Benchmarks: ahead of Opus 5.5 on Artificial Analysis's intelligence index (61 vs 59). No published
     test of it as a writing judge.
+- **The second candidate (checked 2026-12-02).** Gemini 4 Hydrogen, Vertex model id expected to be
+  `gemini-4-hydrogen` (not yet confirmed on the project: step 3c's first call settles it).
+  - Google's Vertex AI pricing page (global endpoint): **$1.50 input / $7.50 output (thinking included) /
+    $0.075 cached input** per 1M tokens, half of Neon's. The page also shows unlabeled Hydrogen rows
+    ($2.70 / $13.50 and $0.75 / $3.75), probably other service tiers: the owner checks the labels.
+  - Artificial Analysis intelligence index: Hydrogen 54, Neon 61, Opus 5.5 59. Per task it reports
+    Hydrogen about 2.5× cheaper and faster than Neon at the same level.
+  - Estimate at MEDIUM, if it thinks about as long as Neon did at MEDIUM (14.3k tokens): **~$0.19 a call,
+    ~$6.3 a judging**, half of Neon's $12.6, and likely faster. Smaller models sometimes think longer:
+    step 3c measures it. Range to expect: $5–10 a judging. (At HIGH it would have been ~$10.6, barely
+    below Neon at MEDIUM: one reason for v0.4.)
+  - Risk: a weaker judge may miss subtle problems (mix-ups, overclaims) and squeeze the scores together,
+    which would mean more close calls (decision 5) and more disagreements with Opus (decision 6).
 - **Access probe, 2026-12-02: WORKS.** One tiny call on the judge's project (location `global`,
   google-genai 2.8.0, thinking HIGH, JSON schema): it answered `{"ok": true, "word": "neon"}`,
   `model_version` gemini-4-neon, finish STOP. 216 input, 24 output and 104 thinking tokens, about $0.003.
@@ -48,13 +81,17 @@ are never compared with v1's.
 - **Checkpoints need no change.** `checkpoint --frozen-judge <name>` already checks against
   `judge-<name>.json`, and `compare` refuses across judges. So Neon checkpoints and v1 checkpoints can't
   be mixed by mistake.
-- **Cost estimate.** v1's prompt is ~25k tokens and its answer ~5k tokens plus thinking. Input and the
-  answer are about $0.15 a call at Neon's reported prices; thinking is the part that varies.
-  - At HIGH: about **$0.30–0.40 per call, $10–14 per judging** (34 calls).
-  - At MEDIUM: a guess of **$6–9 per judging**.
-  - Neon's real thinking length at each level is unknown until the smoke test.
+- **Cost, measured in step 3 (2026-12-02)**, one call on seek-94890841: input 29.1k tokens (0 cached),
+  answer ~4.5k tokens.
+  - MEDIUM: 14.3k thinking tokens, **$0.37 a call, 162 s** → about **$12.6 per judging** (34 calls), ~30 min
+    at --jobs 3.
+  - HIGH: 31.5k thinking tokens, **$0.63 a call, 298 s** → about **$21 per judging**, ~55 min at --jobs 3.
+  - Both are above the draft's guesses ($6–9 and $10–14): thinking is longer than assumed. Implicit caching
+    gave 0 cached tokens on these two lone calls; a 34-call run will show whether it hits (at most ~$0.07 a
+    call).
 - **The credits pay for both judging and letter writing.** A dev writer run (17 letters) is about $4.
-  With $150 for Neon, about $60–70 is left for writer runs (~15 runs).
+  With $150 for Neon, about $60–70 is left for writer runs (~15 runs). At MEDIUM, $150 buys about 11
+  judgings: 3 for calibration, ~8 for experiments (fewer if the HIGH retry is needed: 3 × ~$21).
 - **Self-preference risk.** The letters are written by Gemini 3.1 Pro. Judges tend to favour their own
   model family's writing. That's why the calibration compares Neon with Opus letter by letter, and
   every finished implementation is confirmed by Opus.
@@ -68,12 +105,14 @@ are never compared with v1's.
 - c6 stays the v1 baseline. `checkpoints.jsonl` is only appended to.
 - The test split stays closed: only dev letters are judged.
 - The judge never gets the repo, only the prompt.
-- No fallback model: an answer from any model other than `gemini-4-neon` is a failed judge, and a fresh
-  one is tried.
+- No fallback model: an answer from any model other than the one the run asked for (`gemini-4-neon` or
+  `gemini-4-hydrogen`) is a failed judge, and a fresh one is tried.
+- The Neon judge as built in step 2 stays the default: `--backend gemini` with no `--model` is still
+  Neon at MEDIUM, and step 2's tests stay as they are.
 - No app code changes. The judge is eval tooling, outside `app/llm/client.py`, and its spend stays out
   of `llm_usage` (as agreed for Vertex: otherwise one judging would hit the app's $5/day cap).
 - Public repo: panels, answers and prompts stay in gitignored `evals/panels/` and `evals/work/`. Only
-  `judge-neon-v1.json` (hashes only), code and docs get committed. The GCP project id stays in .env.
+  `judge-neon-v1.json` / `judge-hydrogen-v1.json` (hashes only), code and docs get committed. The GCP project id stays in .env.
 - Every paid run needs the owner's go-ahead.
 
 ## Decisions for the owner
@@ -100,7 +139,27 @@ are never compared with v1's.
    Two disagreements in a row means we stop trusting Neon and look at why.
 7. **Spend ceiling.** AGREED: `--max-usd` stays at $30 per run, plus a running total kept in this
    plan's Decision log. Ceiling for all Neon judging: **US$150** (owner, 2026-12-02), out of about
-   US$210–220 of credits. That leaves about $60–70 for writer runs on the same credits.
+   US$210–220 of credits. That leaves about $60–70 for writer runs on the same credits. (v0.3: the
+   US$150 covers all Gemini judging, Neon and Hydrogen together.)
+8. **A second candidate: Gemini 4 Hydrogen at thinking MEDIUM.** AGREED (owner, 2026-12-02; HIGH in
+   v0.3, changed to MEDIUM in v0.4 for cost). Name `hydrogen-v1` (file `judge-hydrogen-v1.json`), backend
+   `gemini`, `--model gemini-4-hydrogen`. Its level is MEDIUM, the same constant as Neon's
+   (`JUDGE_GEMINI_THINKING`), fixed before any Hydrogen call. It reads the same text as v1 and Neon and is
+   measured against the same decision-4 bar.
+9. **Choosing the judge.** AGREED (owner, 2026-12-02): **the owner decides** from the step-4 reports, by
+   how good or bad the judging is. The decision-4 bar is reported in full, but a very minor miss may still
+   be accepted for the cheaper judge. (This relaxes decision 4 for the choice between Gemini judges only.)
+   - Order, PROPOSED (owner's idea, 2026-12-02; Claude agrees), confirm before step 4: **Hydrogen alone
+     first** (`hydrogen-rep-1`). A Neon judging (`neon-rep-1`) is run only if the owner isn't happy with
+     Hydrogen. That saves ~$12.6 when Hydrogen is good enough: the yardstick is the owner's labels and
+     c6's Opus judgings, which already exist, not a second Gemini model.
+   - Suggested guardrail (Claude, for the owner to accept or not): before reading the reports, write down
+     what counts as "minor". Suggested: missing the points-within count by one letter, or the
+     missed-rows recall by one row, is minor; **missing any of the owner's untrue flags (TPR) is never
+     minor**, since a judge that lets an invented claim through can't police the letters.
+   - The last fallback is unchanged: Neon's agreed HIGH retry (decision 2), then stay on v1.
+   - One judging is a screen, not the verdict: the chosen judge still gets three judgings and the full
+     step-5 measure.
 
 ## Steps
 
@@ -158,7 +217,20 @@ existing test changed, skipped or loosened.
   - A gemini judging is never v1 or v1-vertex, but can itself be frozen.
   - claude-cli and vertex unchanged.
 
-### Step 3. Smoke test: two judge calls, MEDIUM and HIGH. PAID, about $0.70.
+### Step 3. Smoke test: two judge calls, MEDIUM and HIGH. PAID, about $0.70. DONE 2026-12-02 ($1.00)
+**Result:** both calls answered first time (`gemini-4-neon`, finish STOP), both answers pass `v2-check`,
+and the version line matched v1's hashes (standard a1b0d9de, instructions 2ddb9aa8, examples f78725e7).
+The schema was accepted as is.
+
+| level | thinking tok | output tok | input tok (cached) | $ | s | points | checklist N | addressed | doubts |
+|---|---|---|---|---|---|---|---|---|---|
+| MEDIUM | 14,329 | 4,497 | 29,147 (0) | 0.370 | 162 | 5.2 | 5 | 9 / 19 | 0 |
+| HIGH | 31,499 | 4,410 | 29,147 (0) | 0.626 | 298 | 3.7 | 7 | 8 / 19 | 2 |
+
+For reading only (one letter, one call each; noise is up to 1.5 points a letter): v1 (Opus) graders gave
+this letter 5.2–7.2 across its judgings (rep-1..3, v1-dev, pts-check-1). MEDIUM's 5.2 is inside that
+range, HIGH's 3.7 is below it. Nothing here argues for HIGH at 1.7× the cost.
+
 `v2-run neon-smoke-med --backend gemini --thinking medium --only seek-94890841 --graders A --jobs 1
 --max-usd 2`, then the same at `--thinking high` on a second panel (`neon-smoke-high`). Both are new
 panels of dev-agent-v1, same letter.
@@ -166,10 +238,66 @@ panels of dev-agent-v1, same letter.
 - Shows thinking tokens, cost and seconds at each level. Those numbers replace the estimates in Context.
 - The owner confirms decision 2 with them, then checks Cloud Billing: the calls show against the credits.
 
-### Step 4. Calibration: three judgings of the baseline letters. PAID, about $6–9 each at MEDIUM ($20–30 total), $10–14 each at HIGH.
-Panels `neon-rep-1..3`: dev-agent-v1, 17 letters × graders A and B, `v2-merge --estimator ab-mean` (as
-c6), at the level decision 2 fixed. One at a time; stop and look if the first seems off. If MEDIUM
-fails the step-5 bar, the agreed retry at HIGH is `neon-high-rep-1..3`.
+### Step 3b. Build `--model` for Hydrogen. Free (code + tests with a fake client).
+- `JUDGE_GEMINI_MODELS = ("gemini-4-neon", "gemini-4-hydrogen")`. `JUDGE_GEMINI_MODEL` stays
+  `gemini-4-neon`, the default. Both use `JUDGE_GEMINI_THINKING` ("medium"; decisions 2 and 8), so no
+  per-model level is needed.
+- `v2-run --model {gemini-4-neon, gemini-4-hydrogen}`: gemini only (refused for claude-cli and vertex, as
+  `--thinking` is).
+- `run_gemini(prompt, schema, thinking=None, model=None)`: sends the model asked for; the answer's
+  `model_version` must be that model. `gemini_cost(usage, model)` prices by model.
+- `JUDGE_PRICES["gemini-4-hydrogen"] = (1.50, 7.50, 1.50, 0.075)` (Vertex pricing page, global, 2026-12-02;
+  no cache-write premium before 2027-01-12, so a write is priced as input).
+- `judge_version(..., model=None)` records the model asked for; so `--judge neon-v1` and `--judge
+  hydrogen-v1` each refuse the other (the model differs; the effort is the same).
+- `cmd_v2_run` passes `model` and `thinking` to the backend (functools.partial) only when given, so the
+  step-2 fakes and default runs are untouched.
+- **Tests:** the model reaches the call and the version; both run at MEDIUM unless `--thinking` says
+  otherwise; Hydrogen's cost per token kind; an answer from the other Gemini model → JudgeError with its cost;
+  `--model` refused for the Claude backends; a pinned `hydrogen-v9` and `neon-v9` refuse each other and a
+  different level; an unknown model is refused by argparse. Every existing test unchanged.
+- Full suite passes; record the count here. Commit (this task's files only), then STOP for the owner.
+
+**Result (2026-12-02): DONE.** Full suite **2371 passed** (2360 + 11 new, all in
+test_grading_panel_v2.py). Built as above: `JUDGE_GEMINI_MODELS`, the Hydrogen price row,
+`run_gemini(..., model=None)` (an unknown model stops the run before any call), `gemini_cost(usage,
+model)`, `judge_version(..., model=None)`, `v2-run --model` (gemini only). One test helper changed:
+`gemini_args` gained an optional `model=None`, so every existing test sends what it sent before. No
+test deleted, skipped or loosened. No model was called.
+
+### Step 3c. Hydrogen smoke test: one judge call at MEDIUM. PAID, about $0.20.
+`v2-pack hydrogen-smoke-med dev-agent-v1 --only seek-94890841`, then `v2-run hydrogen-smoke-med --backend
+gemini --model gemini-4-hydrogen --only seek-94890841 --graders A --jobs 1 --max-usd 2`, `v2-check
+hydrogen-smoke-med --graders A`, `v2-merge hydrogen-smoke-med --graders A`.
+- Confirms the model id and that it's enabled on the project (a 403/404 stops the run at $0: then fix the
+  model id from Model Garden, or drop Hydrogen).
+- Adds a Hydrogen row to step 3's table (thinking, output, cost, seconds, points), next to Neon's on the
+  same letter. Its measured cost replaces the estimate in Context and feeds decision 9.
+
+### Step 4. Hydrogen first, then calibration. PAID: ~$5–10 (Hydrogen), ~$12.6 more only if Neon is needed.
+1. **One calibration judging of Hydrogen** on the baseline letters (dev-agent-v1, 17 letters × graders A
+   and B), `--max-usd 30`:
+   - `v2-pack hydrogen-rep-1 dev-agent-v1`, `v2-run hydrogen-rep-1 --backend gemini --model gemini-4-hydrogen
+     --jobs 6` (MEDIUM, the default).
+   - `--jobs 6` halves the wall time at the same cost. If 429s appear, re-run the same command (only failed
+     files are redone) or drop to `--jobs 3`. `v2-check hydrogen-rep-1` after it.
+   - Check the packing first: the panel must hold the same 17 dev letters as c6's rep-1..3.
+2. **Measure it against the decision-4 bar, grader by grader.** `v2-agreement` refuses ab-mean merges
+   (judge-noise plan step 2), so each grader is merged and measured alone, the same one-grader shape as v1's
+   `pts-cal-2`:
+   - `v2-merge <tag> --graders A`, then `v2-agreement <tag> dev-agent-v1 --half calibration` and `--half
+     check`; keep each report (copy it aside before the next merge, which overwrites `judge-<tag>.json`).
+   - The same with `--graders B`.
+   - Last, `v2-merge <tag> --estimator ab-mean`: the file the checkpoints read (c6's shape).
+   - Before relying on it, check that a one-grader merge of an A+B panel works and the final ab-mean merge
+     is the same as a direct one. If `--graders A` refuses an A+B panel, the fix (letting `v2-agreement`
+     read ab-mean files, open since judge-noise step 2) is a small free code step, done first with tests.
+   - Also, for the owner to read: the A/B mean per letter beside c6's three v1 judgings, where the two
+     disagree most (with the judge's quotes), time and cost per judging, and the cached-token share.
+3. **The owner decides** (decision 9): Hydrogen, or a Neon judging (`neon-rep-1`, run and measured the same
+   way, ~$12.6) and then a choice between the two. Logged here.
+4. **Finish calibration** of the chosen judge: `<name>-rep-2` and `<name>-rep-3` the same way (two more
+   judgings: ~$10–20 for Hydrogen, ~$25 for Neon), each measured as in 2.
 
 ### Step 5. Measure it. Free.
 - `v2-agreement` of each judging against the owner's labels (answer key v2), per half, against the
@@ -214,8 +342,12 @@ If kept:
 - [x] New tests for the gemini backend (step 2 list); no existing test weakened (none deleted, skipped,
       xfailed or loosened; any changed test listed here with its reason).
 - [ ] Smoke test passed; billing shows it against the credits.
+- [x] Step 3b: `--model` for Hydrogen built and tested; the full suite passes (2371); committed.
+- [ ] Step 3c: Hydrogen smoke call passed at MEDIUM (model id confirmed, cost measured).
+- [ ] Step 4: `hydrogen-rep-1` (and `neon-rep-1` if needed) judged and measured per grader; the owner's
+      choice recorded (decision 9).
 - [ ] Three calibration judgings done, the step-5 numbers here, the owner's decision recorded.
-- [ ] If kept: `judge-neon-v1.json` committed, Neon baseline checkpoint added, CLAUDE.md + PROGRESS.md
+- [ ] If kept: `judge-neon-v1.json` (or `judge-hydrogen-v1.json`) committed, Neon baseline checkpoint added, CLAUDE.md + PROGRESS.md
       updated with the working rhythm.
 - [ ] End-of-trial Opus judging done and compared with c6.
 - [ ] `git diff --cached` checked for private data before each commit (the hooks also run).
@@ -224,6 +356,8 @@ If kept:
 
 - [ ] Google's Vertex pricing page: Gemini 4 Neon input / output / cached prices on the global endpoint
       (for `JUDGE_PRICES`; the $3 / $15 / $0.15 above are from news sites).
+- [ ] Google's Vertex pricing page: Gemini 4 Hydrogen's prices on the global endpoint (for `JUDGE_PRICES`),
+      and what the unlabeled Hydrogen and Neon rows are (other tiers?).
 - [ ] Cloud Billing after the smoke test: Neon is paid from the trial credits, and how much credit is left.
 - [ ] The credit balance in the billing currency (A$) and today's A$→US$ rate, to confirm the ~US$210–220
       figure.
@@ -255,3 +389,24 @@ The Claude CLI judge (v1) has no deadline.
   prices confirmed from Google's Vertex AI pricing page (the manual check can be ticked once the owner
   has looked too). Neon spend so far: **$0.003** (the probe). Next: the paid smoke test (step 3, about
   $0.70), with the owner's go-ahead.
+- 2026-12-02: **step 3 done** (owner's go-ahead): smoke test at MEDIUM ($0.37, 162 s) and HIGH ($0.63,
+  298 s), both valid, the same judge text as v1. Measured per judging: ~$12.6 MEDIUM, ~$21 HIGH (the draft
+  guessed $6–9 / $10–14). **Neon spend so far: about $1.00** (estimated; Cloud Billing is the authority).
+  Waiting on the owner: confirm decision 2 (MEDIUM) with these numbers, and check Cloud Billing.
+- 2026-12-02: **decision 2 confirmed: MEDIUM** (owner, after the step-3 numbers). The owner's concern is
+  cost and time per judging; a cheaper judge model (Gemini 4 Hydrogen) is being considered.
+- 2026-12-02: **plan v0.3** (owner): test **Gemini 4 Hydrogen at thinking HIGH** head to head with Neon at
+  MEDIUM, because this is an intermittent judge and cost and time matter most. Decision 8 AGREED
+  (`hydrogen-v1`, HIGH, fixed before any call); decision 9 (the choice rule) PROPOSED, for the owner to
+  confirm before step 4. New steps 3b (`--model`, free), 3c (Hydrogen smoke, ~$0.30); step 4 is now one
+  judging each, then two more of the chosen one. Found while planning: `v2-agreement` refuses ab-mean
+  merges, so step 4 measures each grader alone (v1's pts-cal-2 shape) before the ab-mean merge. The US$150
+  ceiling covers both models. Spend so far still about $1.00.
+- 2026-12-02: **plan v0.4** (owner): Hydrogen runs at thinking **MEDIUM**, not HIGH (at HIGH it would cost
+  about as much as Neon at MEDIUM). The owner decides the step-4 outcome from the reports; a very minor
+  miss of the bar may still be accepted for the cheaper judge. Proposed (owner's idea, Claude agrees):
+  Hydrogen alone first, Neon only if Hydrogen isn't good enough. Claude's suggested guardrail: define
+  "minor" before reading, and never accept a missed untrue flag. Steps 3b, 3c and 4 updated.
+- 2026-12-02: **step 3b done** (free): `v2-run --backend gemini --model gemini-4-hydrogen`, priced at
+  Hydrogen's rates, recorded as its own judge (`hydrogen-v1` and `neon-v1` refuse each other). Suite 2371
+  passed (11 new tests); no paid call.

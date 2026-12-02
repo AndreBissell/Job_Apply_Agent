@@ -1301,9 +1301,9 @@ def test_no_project_stops_the_gemini_run(monkeypatch):
     assert gp._gemini is None
 
 
-def gemini_args(max_usd=30.0, judge=None, graders=("A", "B"), thinking=None, backend="gemini"):
+def gemini_args(max_usd=30.0, judge=None, graders=("A", "B"), thinking=None, backend="gemini", model=None):
     return argparse.Namespace(**{**vars(run_args(graders=graders, judge=judge)), "backend": backend,
-                                 "max_usd": max_usd, "thinking": thinking})
+                                 "max_usd": max_usd, "thinking": thinking, "model": model})
 
 
 def test_a_gemini_run_records_its_judge_and_cost_in_each_answer(runner, monkeypatch, capsys):
@@ -1378,6 +1378,120 @@ def test_the_claude_backends_keep_their_model_and_effort():
         assert (v["model"], v["effort"]) == ("claude-opus-5-5", "high")
     assert gp.JUDGE_MODELS == {"claude-cli": "claude-opus-5-5", "vertex": "claude-opus-5-5", "gemini": "gemini-4-neon"}
     assert gp.PAID_BACKENDS == ("vertex", "gemini") and "claude-cli" not in gp.PAID_BACKENDS
+
+
+# --- v2-run --model: Gemini 4 Hydrogen (neon-judge-plan step 3b), the same backend, never really called ------
+
+HYDROGEN = "gemini-4-hydrogen"
+H_USD = (15000 * 1.50 + 10000 * 0.075 + 15000 * 7.50) / 1e6  # G_USAGE at Hydrogen's prices
+
+
+def kw_backend(seen, usd=0.1):
+    """A gemini-shaped fake backend that records the keyword arguments each call gets."""
+    def backend(prompt, schema, **kw):
+        seen.append(kw)
+        return paid_backend(usd)(prompt, schema)
+    return backend
+
+
+def test_the_gemini_models_and_their_level():
+    assert gp.JUDGE_GEMINI_MODELS == ("gemini-4-neon", HYDROGEN) and gp.JUDGE_GEMINI_MODEL == "gemini-4-neon"
+    assert gp.JUDGE_GEMINI_THINKING == "medium"  # both models (decisions 2 and 8)
+    assert all(m in gp.JUDGE_PRICES for m in gp.JUDGE_GEMINI_MODELS)
+
+
+def test_the_model_reaches_the_call_and_hydrogen_also_thinks_at_medium(gemini):
+    fake = gemini(g_response(model=HYDROGEN))
+    answer_, facts = gp.run_gemini("the prompt", {"type": "object"}, model=HYDROGEN)
+    kw = fake.requests[0]
+    assert kw["model"] == HYDROGEN and kw["contents"] == "the prompt"
+    assert kw["config"].thinking_config.thinking_level == "MEDIUM" and kw["config"].system_instruction == gp.JUDGE_SYSTEM
+    assert answer_ == {"ok": 1} and facts["models_used"] == [HYDROGEN]
+    assert facts["usd"] == pytest.approx(H_USD, abs=1e-4) and H_USD < G_USD  # priced as Hydrogen, not Neon
+    gp.run_gemini("p", {}, thinking="high", model=HYDROGEN)
+    assert fake.requests[1]["config"].thinking_config.thinking_level == "HIGH"
+    fake.reply = g_response()
+    gp.run_gemini("p", {})
+    assert fake.requests[2]["model"] == "gemini-4-neon"  # Neon stays the default
+
+
+def test_the_hydrogen_cost_counts_each_kind_of_token_at_its_price():
+    def usage(**n):
+        return SimpleNamespace(**{f: n.get(k, 0) for k, f in gp.GEMINI_TOKEN_FIELDS.items()})
+    assert gp.JUDGE_PRICES[HYDROGEN] == (1.50, 7.50, 1.50, 0.075)  # Vertex pricing page, global, 2026-12-02
+    assert gp.gemini_cost(usage(input=1_000_000), HYDROGEN) == 1.5
+    assert gp.gemini_cost(usage(input=1_000_000, cached=1_000_000), HYDROGEN) == 0.075
+    assert gp.gemini_cost(usage(output=1_000_000), HYDROGEN) == 7.5
+    assert gp.gemini_cost(usage(thinking=1_000_000), HYDROGEN) == 7.5
+    assert gp.gemini_cost(usage(output=1_000_000)) == 15.0  # no model: Neon's prices, as before
+
+
+@pytest.mark.parametrize("asked, answered, usd", [
+    (HYDROGEN, "gemini-4-neon", H_USD),
+    (None, HYDROGEN, G_USD),
+])
+def test_an_answer_from_the_other_gemini_model_raises_and_counts_its_cost(gemini, asked, answered, usd):
+    gemini(g_response(model=answered))
+    with pytest.raises(gp.JudgeError, match=f"answered by {answered}, not {asked or 'gemini-4-neon'}") as e:
+        gp.run_gemini("p", {}, model=asked)
+    assert not isinstance(e.value, gp.StopRun) and e.value.usd == pytest.approx(usd)
+
+
+def test_an_unknown_gemini_model_stops_before_any_call(gemini):
+    fake = gemini(g_response())
+    with pytest.raises(gp.StopRun, match="model 'gemini-9' is not one of gemini-4-neon, gemini-4-hydrogen"):
+        gp.run_gemini("p", {}, model="gemini-9")
+    assert fake.requests == []
+
+
+def test_model_reaches_the_judge_and_its_recorded_version(runner, monkeypatch, capsys):
+    pack(only=["acme-dev"])
+    seen = []
+    monkeypatch.setitem(gp.BACKENDS, "gemini", kw_backend(seen))
+    assert gp.cmd_v2_run(gemini_args(graders=("A",), model=HYDROGEN)) == 0
+    assert seen == [{"model": HYDROGEN}] * 2  # thinking not passed: the default, MEDIUM
+    assert f"gemini `{HYDROGEN}`, effort medium, SDK google-genai " in capsys.readouterr().out
+    lid = sorted(mapping())[0]
+    j = json.loads((gp.PANELS / "t1" / "answers" / "A" / f"{lid}.json").read_text(encoding="utf-8"))["judge"]
+    assert (j["backend"], j["model"], j["effort"]) == ("gemini", HYDROGEN, "medium")
+    seen.clear()
+    assert gp.cmd_v2_run(gemini_args(graders=("B",))) == 0
+    assert seen == [{}] * 2  # a default run calls the backend as before step 3b
+
+
+@pytest.mark.parametrize("backend", ["claude-cli", "vertex"])
+def test_model_is_refused_for_the_claude_backends(runner, monkeypatch, backend):
+    pack(only=["acme-dev"])
+    fake = paid_backend(0.3)
+    monkeypatch.setitem(gp.BACKENDS, backend, fake)
+    with pytest.raises(SystemExit, match="--model is for --backend gemini only"):
+        gp.cmd_v2_run(gemini_args(model=HYDROGEN, backend=backend))
+    assert fake.calls == []
+
+
+def test_the_neon_and_hydrogen_judges_refuse_each_other(runner, monkeypatch, capsys):
+    pack(only=["acme-dev"])
+    sdk = gp.backend_version("gemini")
+    pin("neon-v9", backend="gemini", model="gemini-4-neon", effort="medium", cli_version=sdk)
+    pin("hydrogen-v9", backend="gemini", model=HYDROGEN, effort="medium", cli_version=sdk)
+    seen = []
+    monkeypatch.setitem(gp.BACKENDS, "gemini", kw_backend(seen))
+    assert gp.cmd_v2_run(gemini_args(judge="hydrogen-v9", graders=("A",), model=HYDROGEN)) == 0
+    assert "Judge hydrogen-v9: every field matches the frozen version" in capsys.readouterr().out
+    with pytest.raises(SystemExit, match="(?s)not judge hydrogen-v9.*model: frozen 'gemini-4-hydrogen', now 'gemini-4-neon'"):
+        gp.cmd_v2_run(gemini_args(judge="hydrogen-v9", graders=("B",)))
+    with pytest.raises(SystemExit, match="(?s)not judge neon-v9.*model: frozen 'gemini-4-neon', now 'gemini-4-hydrogen'"):
+        gp.cmd_v2_run(gemini_args(judge="neon-v9", graders=("B",), model=HYDROGEN))
+    with pytest.raises(SystemExit, match="(?s)not judge hydrogen-v9.*effort: frozen 'medium', now 'high'"):
+        gp.cmd_v2_run(gemini_args(judge="hydrogen-v9", graders=("B",), model=HYDROGEN, thinking="high"))
+    assert len(seen) == 2  # only the matching run judged
+
+
+def test_an_unknown_model_is_refused_by_the_command_line(monkeypatch, capsys):
+    monkeypatch.setattr(sys, "argv", ["grading_panel.py", "v2-run", "t1", "--backend", "gemini", "--model", "gemini-9"])
+    with pytest.raises(SystemExit) as e:
+        gp.main()
+    assert e.value.code == 2 and "invalid choice: 'gemini-9'" in capsys.readouterr().err
 
 
 # --- untrue flag by flag (v2-agreement; reported, not gated) --------------------------------------
