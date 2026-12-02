@@ -1,0 +1,18 @@
+{
+  "name": "hydrogen-v1",
+  "frozen": "2026-12-02",
+  "role": "screening",
+  "version": {
+    "backend": "gemini",
+    "model": "gemini-4-hydrogen",
+    "effort": "medium",
+    "cli_version": "google-genai 2.8.0",
+    "standard_sha256": "a1b0d9de3c95ddca5e29c302fc1c0ea7f345879047c4370a4dc25f9609fc7df0",
+    "instructions_sha256": "2ddb9aa8c53ab2249ceda6e49e72c7354815b3b3d3e79f3f801503f7592fa822",
+    "examples_sha256": "f78725e7e0f35cf9c9e31414fd161e6764e600dc8ebf76f226ae2aefdb8605b4"
+  },
+  "note": "A SCREENING judge, not a pass judge (docs/neon-judge-plan.md v0.5). Gemini 4 Hydrogen on Vertex AI at MEDIUM thinking, frozen by the owner on 2026-12-02. It failed the pass bar on dev-agent-v1 (hydrogen-rep-1: untrue claims caught on 25% of the owner's letters vs Opus 89%), so it never decides kept / not kept and never goes into a checkpoint: judge v1 does. During a task it gives a cheap direction between runs, compared only with its own baseline (hydrogen-rep-1 and its repeats), never with c6 or any Opus number; its untrue numbers are ignored. Same standard, instructions and worked examples as v1. Run it with the project's .venv Python (google-genai 2.8.0, as in requirements-lock.txt): `grading_panel.py v2-run <tag> --backend gemini --model gemini-4-hydrogen --thinking medium --judge hydrogen-v1` refuses to start when any field differs.",
+  "runs": {
+    "hydrogen-rep-1": "dev-agent-v1"
+  }
+}
