@@ -1,0 +1,331 @@
+{
+  "label": "e1-control-2",
+  "variant": "control",
+  "split": "dev",
+  "settings": {
+    "models": {
+      "small": "gemini-3.1-flash-lite",
+      "mid": "gemini-3.8-flash",
+      "strong": "gemini-3.1-pro-preview"
+    },
+    "thinking": {
+      "small": "low",
+      "mid": "medium",
+      "strong": "high"
+    },
+    "switches": {
+      "LETTER_MATCH_VARIANT": "control",
+      "LETTER_CHECK_VARIANT": "control",
+      "LETTER_CHECK_TIER": "small",
+      "LETTER_SHOULD_ADDRESS": "0"
+    },
+    "commit": "ad01fec"
+  },
+  "created_at": "2026-12-03T20:09:14",
+  "ads": {
+    "seek-95158567": {
+      "G": 1,
+      "U": 0,
+      "U_m": 0,
+      "S": 10,
+      "rows": 11,
+      "G_rows": [
+        "R10"
+      ],
+      "U_rows": [],
+      "U_m_rows": [],
+      "split": [],
+      "unjoined": [],
+      "extra": [],
+      "cost_usd": 0.011045,
+      "second_look": null
+    },
+    "seek-94932262": {
+      "G": 1,
+      "U": 0,
+      "U_m": 0,
+      "S": 8,
+      "rows": 9,
+      "G_rows": [
+        "R10"
+      ],
+      "U_rows": [],
+      "U_m_rows": [],
+      "split": [
+        "R1",
+        "R1b"
+      ],
+      "unjoined": [],
+      "extra": [],
+      "cost_usd": 0.015383,
+      "second_look": null
+    },
+    "seek-95220494": {
+      "G": 2,
+      "U": 0,
+      "U_m": 0,
+      "S": 14,
+      "rows": 16,
+      "G_rows": [
+        "R1",
+        "R13"
+      ],
+      "U_rows": [],
+      "U_m_rows": [],
+      "split": [],
+      "unjoined": [],
+      "extra": [],
+      "cost_usd": 0.015176,
+      "second_look": null
+    },
+    "seek-95260505": {
+      "G": 0,
+      "U": 0,
+      "U_m": 0,
+      "S": 6,
+      "rows": 7,
+      "G_rows": [],
+      "U_rows": [],
+      "U_m_rows": [],
+      "split": [],
+      "unjoined": [],
+      "extra": [],
+      "cost_usd": 0.013127,
+      "second_look": null
+    },
+    "seek-95110025": {
+      "G": 0,
+      "U": 0,
+      "U_m": 0,
+      "S": 8,
+      "rows": 8,
+      "G_rows": [],
+      "U_rows": [],
+      "U_m_rows": [],
+      "split": [],
+      "unjoined": [],
+      "extra": [],
+      "cost_usd": 0.008945,
+      "second_look": null
+    },
+    "seek-95085104": {
+      "G": 1,
+      "U": 0,
+      "U_m": 0,
+      "S": 10,
+      "rows": 12,
+      "G_rows": [
+        "R8"
+      ],
+      "U_rows": [],
+      "U_m_rows": [],
+      "split": [],
+      "unjoined": [],
+      "extra": [],
+      "cost_usd": 0.011014,
+      "second_look": null
+    },
+    "seek-95100426": {
+      "G": 1,
+      "U": 0,
+      "U_m": 0,
+      "S": 12,
+      "rows": 13,
+      "G_rows": [
+        "R6"
+      ],
+      "U_rows": [],
+      "U_m_rows": [],
+      "split": [],
+      "unjoined": [],
+      "extra": [],
+      "cost_usd": 0.014241,
+      "second_look": null
+    },
+    "seek-94890841": {
+      "G": 2,
+      "U": 2,
+      "U_m": 1,
+      "S": 14,
+      "rows": 19,
+      "G_rows": [
+        "R2",
+        "R14"
+      ],
+      "U_rows": [
+        "R10",
+        "R19"
+      ],
+      "U_m_rows": [
+        "R10"
+      ],
+      "split": [],
+      "unjoined": [],
+      "extra": [],
+      "cost_usd": 0.017969,
+      "second_look": null
+    },
+    "seek-95084704": {
+      "G": 1,
+      "U": 0,
+      "U_m": 0,
+      "S": 8,
+      "rows": 11,
+      "G_rows": [
+        "R7"
+      ],
+      "U_rows": [],
+      "U_m_rows": [],
+      "split": [],
+      "unjoined": [],
+      "extra": [],
+      "cost_usd": 0.029872,
+      "second_look": null
+    },
+    "seek-95191929": {
+      "G": 0,
+      "U": 0,
+      "U_m": 0,
+      "S": 10,
+      "rows": 10,
+      "G_rows": [],
+      "U_rows": [],
+      "U_m_rows": [],
+      "split": [],
+      "unjoined": [],
+      "extra": [],
+      "cost_usd": 0.0063,
+      "second_look": null
+    },
+    "seek-95364016": {
+      "G": 0,
+      "U": 0,
+      "U_m": 0,
+      "S": 7,
+      "rows": 7,
+      "G_rows": [],
+      "U_rows": [],
+      "U_m_rows": [],
+      "split": [],
+      "unjoined": [],
+      "extra": [],
+      "cost_usd": 0.010036,
+      "second_look": null
+    },
+    "seek-95205206": {
+      "G": 0,
+      "U": 0,
+      "U_m": 0,
+      "S": 4,
+      "rows": 5,
+      "G_rows": [],
+      "U_rows": [],
+      "U_m_rows": [],
+      "split": [],
+      "unjoined": [],
+      "extra": [],
+      "cost_usd": 0.006003,
+      "second_look": null
+    },
+    "seek-95220951": {
+      "G": 0,
+      "U": 1,
+      "U_m": 1,
+      "S": 11,
+      "rows": 13,
+      "G_rows": [],
+      "U_rows": [
+        "R6"
+      ],
+      "U_m_rows": [
+        "R6"
+      ],
+      "split": [],
+      "unjoined": [],
+      "extra": [],
+      "cost_usd": 0.005952,
+      "second_look": null
+    },
+    "seek-95219353": {
+      "G": 3,
+      "U": 0,
+      "U_m": 0,
+      "S": 6,
+      "rows": 11,
+      "G_rows": [
+        "R3",
+        "R7",
+        "R12"
+      ],
+      "U_rows": [],
+      "U_m_rows": [],
+      "split": [],
+      "unjoined": [],
+      "extra": [],
+      "cost_usd": 0.012712,
+      "second_look": null
+    },
+    "seek-94904560": {
+      "G": 1,
+      "U": 0,
+      "U_m": 0,
+      "S": 4,
+      "rows": 6,
+      "G_rows": [
+        "R3"
+      ],
+      "U_rows": [],
+      "U_m_rows": [],
+      "split": [],
+      "unjoined": [],
+      "extra": [],
+      "cost_usd": 0.014141,
+      "second_look": null
+    },
+    "seek-95140202": {
+      "G": 1,
+      "U": 0,
+      "U_m": 0,
+      "S": 6,
+      "rows": 8,
+      "G_rows": [
+        "R4"
+      ],
+      "U_rows": [],
+      "U_m_rows": [],
+      "split": [],
+      "unjoined": [],
+      "extra": [],
+      "cost_usd": 0.015874,
+      "second_look": null
+    },
+    "seek-95256463": {
+      "G": 1,
+      "U": 1,
+      "U_m": 0,
+      "S": 13,
+      "rows": 17,
+      "G_rows": [
+        "R4"
+      ],
+      "U_rows": [
+        "R13"
+      ],
+      "U_m_rows": [],
+      "split": [],
+      "unjoined": [],
+      "extra": [],
+      "cost_usd": 0.012058,
+      "second_look": null
+    }
+  },
+  "failed": [],
+  "totals": {
+    "G": 15,
+    "U": 4,
+    "U_m": 2,
+    "S": 151,
+    "rows": 183
+  },
+  "cost_usd": 0.219848
+}

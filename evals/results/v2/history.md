@@ -68,7 +68,12 @@ None yet.
 
 Experiments measured without writing letters (E1-style), one table per experiment.
 
-None yet.
+### E1
+
+| Checkpoint | Date | Kept | Verdict | Note | G_control | U_m_control | S_control | G_explain | U_m_explain | S_explain | cost_control | cost_explain |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| c9 | 2026-12-03 | no | fail | match-score dev, 2 runs per arm: control U_m 1.0 (<2) closes the U-route; explain G gain 0 on the G-route and +27% cost; second_look not run (it can only raise G). LETTER_MATCH_VARIANT stays control. | 14.5 | 1 | 155.5 | 14.5 | 1.5 | 156 | 0.2269 | 0.2892 |
+
 
 ## 5. Noise references
 

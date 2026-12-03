@@ -407,8 +407,9 @@ statuses (E1) that decide which rows enter it. E1 and E8 need no writer and no j
 
 - [x] Decisions D1–D6 settled (2026-12-03, delegated by the owner).
 - [x] Baseline pytest count recorded before any code (step 0): 2447 passed.
-- [ ] E1: variants and `match-score` built and tested; runs done with go-ahead; measure checkpoint
-      written; kept or not, with the reason.
+- [x] E1: variants and `match-score` built and tested; runs done with go-ahead; measure checkpoint
+      written; kept or not, with the reason. (c9, not kept; `second_look` runs skipped with the
+      owner's OK, see the Decision log.)
 - [ ] E8: variants and `req-check` built and tested; runs done with go-ahead; measure checkpoint
       written; kept or not, with the reason.
 - [ ] E3: tier built and tested; same-day judged runs done with go-ahead; checkpoints with
@@ -478,3 +479,23 @@ statuses (E1) that decide which rows enter it. E1 and E8 need no writer and no j
   - New tests: 7 in `test_letter_tools.py` (variants), 5 in `test_eval_checkpoints.py` (switch
     recording, halves, diff, report), 16 in `test_eval_match_score.py` (scorer, pass rule, command
     guards and `--compare`). Full suite **2475 passed**; `js_globals --check` OK.
+- **2026-12-03. Step 2: E1 runs (paid, owner's go-ahead).** `match-score --split dev`, 2 runs per arm,
+  run in parallel pairs. Spend **$1.03** (4 runs).
+
+  | Arm | G | U | U_m | S (of 183) | Cost/run |
+  |---|---|---|---|---|---|
+  | control (e1-control-1, -2) | 14.5 ± 1 | 2.5 ± 3 | 1.0 ± 2 | 155.5 ± 9 | $0.227 |
+  | explain (e1-explain-1, -2) | 14.5 ± 1 | 2.5 ± 1 | 1.5 ± 1 | 156.0 ± 2 | $0.289 |
+
+  - control's U_m is 1.0 (< 2), so the U-route is closed and E1 is decided on the G-route only.
+  - **explain fails:** G gain 0 (needs ≥ 4, and ≥ 2 × control's spread of 1); +27% cost.
+  - **second_look not run** (owner agreed): it only moves gap -> partial, so it can only raise G
+    and cannot pass the G-route. Saved about $0.55.
+  - Free look at the rows: wrong gaps are rare today (2 distinct rows over 4 runs, about 1 a run;
+    c8's 3 did not reproduce). G is stable: 9 rows are G in all 4 runs, almost all marked partial.
+    Neither prompt moves them; whether the tool over-credits or the key is strict on them is a
+    separate question (future_work at step 7).
+  - **Verdict: not kept** (checkpoint **c9**, `--verdict fail`). `LETTER_MATCH_VARIANT` stays
+    `control`; the E3 run uses `control`. The variants stay in the code behind the switch.
+  - Fix on the way: `match-score --compare` crashed printing `≥` on a cp1252 console; it now
+    switches stdout to UTF-8 like the other reports (17885a4).
