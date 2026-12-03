@@ -50,6 +50,8 @@ Overview: README.md. Architecture: docs/ARCHITECTURE.md. DB design: docs/databas
   c8 came out +0.70 above c7 (p 0.016), a possible run-day effect, so run an experiment's control on the
   same day as its arm (the same-day c6 + c7 draw is optional: future_work/same-day-baseline-draw.md).
   Step 7 (replay A/A) still needs the `replay` tool (not built).
+- **Next: missed rows** (docs/missed-req-optimise-plan.md, branch `missed-req-optimise`): E1 match_profile,
+  E8 checker definition, E3 should-address tier. v1.0, decisions settled, ready to implement from step 0.
 
 Open manual checks (the owner drives them; each list is at the end of its plan):
 - Letter rewrite + letter date — docs/letter-rewrite-plan.md
