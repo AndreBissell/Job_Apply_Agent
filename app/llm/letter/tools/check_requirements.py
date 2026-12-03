@@ -9,6 +9,12 @@ items are reported but never required: a one-page letter can't name 15 things.
 The small model must quote the words in the letter that address each item, and
 code checks the quote is really there, so "addressed" can't rest on a sentence
 the checker imagined.
+
+Two switches (docs/missed-req-optimise-plan.md, E8; app/llm/letter/switches.py):
+LETTER_CHECK_VARIANT picks the test (``control``, today's; ``strict``, closer to the
+judge's) and LETTER_CHECK_TIER the model tier (``small`` by default). The answer has
+one shape in both: ``missing`` (what a row lacks) is optional, ``strict`` asks for it
+and ``control`` keeps today's prompt; when set, the issue line carries it to the reviser.
 """
 
 from __future__ import annotations
@@ -19,11 +25,13 @@ from typing import Any
 from pydantic import BaseModel
 
 from app.llm.client import complete_json
-from app.llm.letter import guardrails
+from app.llm.letter import guardrails, switches
 from app.llm.letter.runner import ToolContext, ToolError
 from app.llm.letter.state import Check, LetterState
 
-REQUIREMENTS_TIER = "small"
+REQUIREMENTS_TIER = "small"  # LETTER_CHECK_TIER's default
+VARIANT_SWITCH = "LETTER_CHECK_VARIANT"
+TIER_SWITCH = "LETTER_CHECK_TIER"
 # Share of a quote's words that must appear in the letter for it to count as found
 # (models drop or swap a word when quoting; an invented quote shares little).
 QUOTE_MATCH = 0.8
@@ -33,10 +41,17 @@ class Coverage(BaseModel):
     id: str
     addressed: bool
     quote: str  # the letter's words that address it; empty if not addressed
+    missing: str = ""  # what is absent, in a few words; empty when addressed
 
 
 class CoverageReport(BaseModel):
     items: list[Coverage]
+
+
+_MISSING_FIELD = """\
+missing: when it is not addressed, say in a few words what the letter lacks (for \
+example "no tool named", "only the first of the two", "related work not linked to \
+the ask"). Empty when it is addressed."""
 
 
 _SYSTEM_PROMPT = """\
@@ -58,6 +73,64 @@ quote: copy the exact words from the letter that address it (one sentence or les
 Empty when it is not addressed."""
 
 
+# E8 `strict`: the judge's test for "addressed", in our own words, with invented examples.
+_STRICT_PROMPT = """\
+You check, strictly, whether a cover letter addresses specific job requirements. A \
+hiring manager reads quickly and gives no benefit of the doubt. For EVERY requirement \
+id listed, decide whether the letter addresses it. It is addressed only if every test \
+below that applies to it holds:
+
+1. Named, with evidence. The letter names the requirement's skill, tool, activity or \
+subject (or a plain synonym) AND gives the candidate's own evidence for it: something \
+they did, used, studied or are trained in. If the reader has to infer it, it is not \
+addressed: "kept the warehouse running smoothly" does not address "stock control".
+2. Every narrowing word answered. When the requirement narrows its subject (a named \
+tool, a setting, a scale, a quality), the letter answers that part too. A broader or \
+neighbouring term does not count: "drafting software" does not answer "AutoCAD"; \
+"office administration" does not answer "staff rostering"; "welding" does not answer \
+"TIG welding".
+3. Both halves. A requirement that asks for two things ("design and fit kitchens", \
+"forklift and reach-truck licences") needs both. One of the two is not addressed.
+4. Skills and traits. A hard skill (a tool, method, licence or technical subject) must \
+be named. A trait (attention to detail, composure under pressure) must be named, or \
+shown by an example that plainly demonstrates it.
+5. Items marked PARTIAL: the candidate has only related experience. Addressed means \
+the letter names what the ad asks for and states the related experience honestly \
+against it ("I haven't used Xero yet, but I reconcile accounts weekly in MYOB"). \
+Related work mentioned with no link to the ask is not addressed. Do not require the \
+full claim: the honest framing is what counts.
+6. Items marked LISTED: the profile only lists it as a skill. Addressed when the letter \
+presents it as a skill the candidate has ("skills in Salesforce"), not as experience; no \
+example of its use is needed.
+7. If you have to argue that it is covered, it isn't.
+
+Grouping several requirements into one sentence is fine when each one passes. Words \
+that only say the employer wants the thing, or a generic phrase ("my technical \
+skills"), never address it.
+
+quote: copy the exact words from the letter that address it (one sentence or less). \
+Empty when it is not addressed.""" + "\n\n" + _MISSING_FIELD
+
+
+_PROMPTS = {"control": _SYSTEM_PROMPT, "strict": _STRICT_PROMPT}
+
+
+def _marks(r, variant: str) -> str:
+    """The flags shown after a requirement's id: PARTIAL in both variants, LISTED in `strict`."""
+    out = " (PARTIAL)" if r.status == "partial" else ""
+    if variant == "strict" and guardrails.listing_only(r):
+        out += " (LISTED)"
+    return out
+
+
+def issue_line(r, item: "Coverage | None") -> str:
+    """One must-cover miss for the reviser. The prefix is fixed: letter_lab's _UNCOVERED_RE and
+    guardrails.uncovered_count read it."""
+    line = f"{r.id} not addressed: {r.text!r}"
+    missing = (item.missing or "").strip() if item is not None else ""
+    return line + (f" (missing: {missing})" if missing else "")
+
+
 _WORD_RE = re.compile(r"[a-z0-9]+")
 
 
@@ -75,12 +148,14 @@ def quote_in_letter(quote: str, letter: str) -> bool:
     return sum(1 for w in q if w in present) / len(q) >= QUOTE_MATCH
 
 
-def check_requirements(state: LetterState, ctx: ToolContext, tier: str = REQUIREMENTS_TIER) -> dict[str, Any]:
+def check_requirements(state: LetterState, ctx: ToolContext, tier: str | None = None) -> dict[str, Any]:
     """Confirm the latest draft addresses every requirement it must cover.
 
     Use after every new draft, alongside check_claims and style_lint. If it fails,
     pass the uncovered ids to revise_letter, which adds them from their evidence.
     """
+    variant = switches.value(VARIANT_SWITCH)  # an unknown value raises here, before any call
+    tier = tier or switches.value(TIER_SWITCH)
     draft = state.latest_draft
     if draft is None:
         raise ToolError("check_requirements needs a draft; call generate_letter first")
@@ -89,15 +164,16 @@ def check_requirements(state: LetterState, ctx: ToolContext, tier: str = REQUIRE
     to_check = required + optional
     if not to_check:
         state.record_check("requirements", Check(passed=True))
-        return {"draft": draft.version, "passed": True, "must_cover": 0, "uncovered": [], "optional_covered": []}
+        return {"draft": draft.version, "passed": True, "must_cover": 0, "uncovered": [], "optional_covered": [],
+                "variant": variant, "tier": tier}
 
     user = (
         "REQUIREMENTS\n"
-        + "\n".join(f"{r.id}{' (PARTIAL)' if r.status == 'partial' else ''}: {r.text}" for r in to_check)
+        + "\n".join(f"{r.id}{_marks(r, variant)}: {r.text}" for r in to_check)
         + f"\n\nLETTER\n{draft.text}"
     )
     data = complete_json(
-        _SYSTEM_PROMPT, user, schema=CoverageReport, tier=tier, task="check_requirements",
+        _PROMPTS[variant], user, schema=CoverageReport, tier=tier, task="check_requirements",
         job_id=state.job.job_id, match_id=ctx.run.match_id, run_id=ctx.run.id,
     )
     report = CoverageReport.model_validate(data)
@@ -105,9 +181,10 @@ def check_requirements(state: LetterState, ctx: ToolContext, tier: str = REQUIRE
         c.id.strip(): c for c in report.items
         if c.addressed and quote_in_letter(c.quote, draft.text)
     }
+    answered = {c.id.strip(): c for c in report.items}
 
     uncovered = [r for r in required if r.id not in found]
-    issues = [f"{r.id} not addressed: {r.text!r}" for r in uncovered]
+    issues = [issue_line(r, answered.get(r.id)) for r in uncovered]
     state.record_check("requirements", Check(passed=not issues, issues=issues))
     return {
         "draft": draft.version,
@@ -118,4 +195,6 @@ def check_requirements(state: LetterState, ctx: ToolContext, tier: str = REQUIRE
         "unverified_quotes": [
             c.id for c in report.items if c.addressed and not quote_in_letter(c.quote, draft.text)
         ],
+        "variant": variant,
+        "tier": tier,
     }

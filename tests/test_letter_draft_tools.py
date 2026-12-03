@@ -871,6 +871,109 @@ def test_requirements_check_lands_on_the_latest_draft_only(db, fake):
 
 
 # ---------------------------------------------------------------------------
+# check_requirements E8 switches (docs/missed-req-optimise-plan.md step 3)
+# ---------------------------------------------------------------------------
+@pytest.fixture()
+def no_switches(monkeypatch):
+    for name in (cr.VARIANT_SWITCH, cr.TIER_SWITCH):
+        monkeypatch.delenv(name, raising=False)
+    return monkeypatch
+
+
+def _with_listed():
+    # R9 is backed only by a listed skill: may use, never must cover
+    return _plan_requirements() + [_req("R9", "Python scripting", "important", "mention", evidence=["skill:7"])]
+
+
+def test_requirements_control_is_the_default_prompt_tier_and_marks(db, fake, no_switches):
+    fake.responses["check_requirements"] = {"items": []}
+    state, ctx = _req_state(db, requirements=_with_listed())
+    s = _run_reqs(ctx, state)
+    call = fake.calls[0]
+    assert call["system"] == cr._SYSTEM_PROMPT and call["kw"]["tier"] == "small"
+    assert "R9: Python scripting" in call["user"] and "LISTED" not in call["user"]
+    assert (s["variant"], s["tier"]) == ("control", "small")
+
+
+def test_requirements_strict_uses_its_prompt_and_marks_listed_rows(db, fake, no_switches):
+    no_switches.setenv(cr.VARIANT_SWITCH, "strict")
+    fake.responses["check_requirements"] = {"items": []}
+    state, ctx = _req_state(db, requirements=_with_listed())
+    s = _run_reqs(ctx, state)
+    call = fake.calls[0]
+    assert call["system"] == cr._STRICT_PROMPT != cr._SYSTEM_PROMPT and call["kw"]["tier"] == "small"
+    assert "R9 (LISTED): Python scripting" in call["user"] and "R2 (PARTIAL): SQL databases" in call["user"]
+    assert "R1: Build REST APIs" in call["user"] and s["variant"] == "strict"
+    assert "missing:" in cr._STRICT_PROMPT
+    assert "missing" not in cr._SYSTEM_PROMPT  # control keeps today's prompt (switch defaults = today)
+
+
+def test_requirements_check_tier_switch_routes_the_call(db, fake, no_switches):
+    no_switches.setenv(cr.TIER_SWITCH, "mid")
+    fake.responses["check_requirements"] = {"items": []}
+    state, ctx = _req_state(db)
+    assert _run_reqs(ctx, state)["tier"] == "mid"
+    assert fake.calls[-1]["kw"]["tier"] == "mid"
+    cr.check_requirements(state, ctx, tier="small")  # a caller's explicit tier still wins
+    assert fake.calls[-1]["kw"]["tier"] == "small"
+
+
+@pytest.mark.parametrize("name,value", [(cr.VARIANT_SWITCH, "lenient"), (cr.TIER_SWITCH, "strong")])
+def test_requirements_unknown_switch_value_fails_before_any_call(db, fake, no_switches, name, value):
+    no_switches.setenv(name, value)
+    state, ctx = _req_state(db)
+    res = execute_tool(ctx, state, "check_requirements", cr.check_requirements)
+    assert not res.ok and name in res.error and fake.calls == []
+    assert "requirements" not in state.latest_draft.checks
+
+
+def test_requirements_missing_is_parsed_and_carried_in_the_issue_line(db, fake, no_switches):
+    fake.responses["check_requirements"] = {"items": [
+        {"id": "R1", "addressed": True, "quote": "built REST APIs for three teams", "missing": ""},
+        {"id": "R2", "addressed": False, "quote": "", "missing": "names no database engine"},
+    ]}
+    state, ctx = _req_state(db)
+    s = _run_reqs(ctx, state)
+    check = state.latest_draft.checks["requirements"]
+    assert s["uncovered"] == ["R2"]
+    assert check.issues == ["R2 not addressed: 'SQL databases' (missing: names no database engine)"]
+    assert guardrails.uncovered_count(state, state.latest_draft) == 1
+
+
+def test_requirements_issue_line_without_missing_keeps_todays_shape():
+    r = _req("R4", "Cloud deployment")
+    assert cr.issue_line(r, None) == "R4 not addressed: 'Cloud deployment'"
+    assert cr.issue_line(r, cr.Coverage(id="R4", addressed=False, quote="", missing="  ")) == \
+        "R4 not addressed: 'Cloud deployment'"
+    assert cr.Coverage.model_validate({"id": "R4", "addressed": False, "quote": ""}).missing == ""
+
+
+@pytest.mark.parametrize("variant,tier", [("control", "small"), ("strict", "small"), ("strict", "mid")])
+def test_requirements_stub_llm_run_of_each_variant(db, no_switches, tmp_path, variant, tier):
+    import json
+
+    from app.llm import client as llm_client
+
+    responses, log = tmp_path / "responses.json", tmp_path / "log.jsonl"
+    responses.write_text(json.dumps({"check_requirements": {"items": [
+        {"id": "R1", "addressed": True, "quote": "built REST APIs for three teams", "missing": ""},
+        {"id": "R2", "addressed": False, "quote": "", "missing": "no database named"},
+    ]}}))
+    no_switches.setattr(llm_client, "LLM_PROVIDER", "stub")
+    no_switches.setenv("LLM_STUB_RESPONSES", str(responses))
+    no_switches.setenv("LLM_STUB_LOG", str(log))
+    no_switches.setenv(cr.VARIANT_SWITCH, variant)
+    no_switches.setenv(cr.TIER_SWITCH, tier)
+    state, ctx = _req_state(db, requirements=_with_listed())
+    s = _run_reqs(ctx, state)
+    assert (s["variant"], s["tier"], s["passed"], s["uncovered"]) == (variant, tier, False, ["R2"])
+    assert state.latest_draft.checks["requirements"].issues[0].endswith("(missing: no database named)")
+    calls = [json.loads(line) for line in log.read_text().splitlines()]
+    assert [(c["task"], c["tier"]) for c in calls] == [("check_requirements", tier)]
+    assert ("R9 (LISTED)" in calls[0]["user_content"]) is (variant == "strict")
+
+
+# ---------------------------------------------------------------------------
 # integration: generate -> three checks -> finish gate, and the revise loop
 # ---------------------------------------------------------------------------
 _P1 = (

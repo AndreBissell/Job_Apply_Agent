@@ -2322,6 +2322,202 @@ def cmd_match_score(args) -> int:
     return 1 if failed else 0
 
 
+def _req_check_module():
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import eval_req_check
+
+    return eval_req_check
+
+
+def _req_check_dir() -> Path:
+    return RESULTS_DIR / "req-check"
+
+
+def _owner_labels() -> tuple[str | None, dict]:
+    """(run, {key: labels}) from the committed scrubbed copy of the owner's points labels."""
+    path = RESULTS_DIR / "points-labels-dev-agent-v1.json"
+    if not path.exists():
+        return None, {}
+    data = json.loads(path.read_text(encoding="utf-8"))
+    return data.get("run"), data.get("letters", {})
+
+
+def _print_req_compare(erc, tags: list[str]) -> int:
+    _utf8_stdout()  # ≤ and ≥ below
+    runs = []
+    for tag in tags:
+        path = _req_check_dir() / f"{tag}.json"
+        if not path.exists():
+            print(f"No {_rel(path)}: run `req-check --label {tag}` first")
+            return 1
+        runs.append(json.loads(path.read_text(encoding="utf-8")))
+    by = erc.arms(runs)
+    print(f"{'run':24} {'arm':14} {'rows':>5} {'judge Y':>7} {'split':>5} {'f.pass':>6} {'f.fail':>6} "
+          f"{'agree':>6}  $/letter")
+    for name, rs in by.items():
+        for r in rs:
+            t = r["totals"]["all"]
+            judged = t["rows"] - t["split"]
+            print(f"{r['label']:24} {name:14} {t['rows']:>5} {t['judge_Y']:>7} {t['split']:>5} {t['false_pass']:>6} "
+                  f"{t['false_fail']:>6} {t['agree'] / judged if judged else 0:>6.1%}  "
+                  f"${erc.per_letter_cost(r):.4f}")
+            cats = "; ".join(f"{c}: f.pass {r['totals'][c]['false_pass']}, f.fail {r['totals'][c]['false_fail']} "
+                             f"of {r['totals'][c]['rows']}" for c in erc.CATS)
+            print(f"{'':24} {'':14} {cats}")
+            o = r.get("owner_totals")
+            if o and o["all"]["rows"]:
+                print(f"{'':24} {'':14} owner's labels ({r.get('owner_letters', 0)} letters): "
+                      f"f.pass {o['all']['false_pass']}, f.fail {o['all']['false_fail']} of {o['all']['rows']}")
+    if "control/small" not in by:
+        print("No control/small arm among these runs: no pass rule to apply.")
+        return 0
+    control = by["control/small"]
+    for name, rs in by.items():
+        if name == "control/small":
+            continue
+        v = erc.e8_verdict(rs, control)
+        parts = [f"{c['run']}: f.pass {c['false_pass']} (≤ {c['fp_max']:g} {'ok' if c['fp_ok'] else 'NO'}), "
+                 f"f.fail {c['false_fail']} (≤ {c['ff_max']:g} {'ok' if c['ff_ok'] else 'NO'})" for c in v["runs"]]
+        agree = "n/a (one run)" if v["agreement"] is None else f"{v['agreement']:.1%}"
+        print(f"{name}: {'PASS' if v['pass'] else 'fail'}  [{'; '.join(parts)}; runs agree {agree} "
+              f"(≥ {erc.RUN_AGREEMENT:.0%} {'ok' if v['agree_ok'] else 'NO'}); extra ${v['extra_per_letter']:+.4f}"
+              f"/letter{'' if v['cost_ok'] else ' (over $0.02: NO)'}]")
+    return 0
+
+
+def cmd_req_check(args) -> int:
+    """E8 (missed-req plan step 3): replay check_requirements (LETTER_CHECK_VARIANT, LETTER_CHECK_TIER)
+    on judged letters, against each answer key's missable rows with the key's status, and score it
+    against the judge's per-row answers. Writes counts, row ids and Y / N to
+    evals/results/v2/req-check/<label>.json and the checker's issue lines, for reading, to the
+    gitignored run folder."""
+    erc = _req_check_module()
+    if args.compare:
+        return _print_req_compare(erc, args.compare)
+    if args.set != "v2":
+        print("req-check needs --set v2 (the answer keys are v2's)")
+        return 1
+    if not (args.label and args.runs and args.judges):
+        print("Give --runs, --judges and --label (or --compare <tag> <tag> ...)")
+        return 1
+    out_path = _req_check_dir() / f"{args.label}.json"
+    if out_path.exists():
+        print(f"{_rel(out_path)} exists: pick a new --label")
+        return 1
+    if not EVAL_DB.exists():
+        print("Run `letter_lab.py prepare` first.")
+        return 1
+    runs = [r.strip() for r in args.runs.split(",") if r.strip()]
+    judges = [t.strip() for t in args.judges.split(",") if t.strip()]
+    settings = _run_settings()  # raises on an unknown switch value, before any call
+
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import grading_panel as gp
+
+    entries = []
+    for tag in judges:
+        mapping = gp._mapping(tag)
+        _, answers, _ = gp._answers(tag, gp._shape(tag))
+        for lid, m in sorted(mapping.items()):
+            if m["run"] not in runs:
+                continue
+            ref = gp._reference(m["key"])
+            entries.append({"tag": tag, "run": m["run"], "key": m["key"],
+                            "current": gp.key_block(gp._packet(tag, lid)) == gp._checklist_block(ref),
+                            "answers": [a["requirements"] for a in answers[lid].values()]})
+    got = erc.collect(entries)
+    found_runs = {lid.split("/")[0] for lid in got["letters"]}
+    if set(runs) - found_runs:
+        print(f"No current judging among {', '.join(judges)} for run(s): {', '.join(sorted(set(runs) - found_runs))}")
+        return 1
+    test_keys = {r["key"] for r in json.loads((FROZEN_DIR / "split.json").read_text(encoding="utf-8"))["test"]}
+    if any(lid.split("/", 1)[1] in test_keys for lid in got["letters"]):
+        print("The test split stays closed (missed-req plan): req-check runs on dev letters only")
+        return 1
+    _migrate_eval_db()
+
+    from sqlalchemy import select
+
+    from app.db import SessionLocal
+    from app.llm.client import BudgetExceededError, DailyQuotaError
+    from app.llm.letter import guardrails
+    from app.llm.letter.runner import execute_tool, finish_run, start_run
+    from app.llm.letter.state import JobInfo, LetterState, Requirement
+    from app.llm.letter.tools.check_requirements import check_requirements
+    from app.models import JobListing, Match
+
+    sw = settings["switches"]
+    owner_run, owner = _owner_labels()
+    work_dir = RUNS_DIR / f"req-check-{args.label}"
+    work_dir.mkdir(parents=True, exist_ok=True)
+    print(f"req-check {args.label}: LETTER_CHECK_VARIANT={sw['LETTER_CHECK_VARIANT']}, "
+          f"LETTER_CHECK_TIER={sw['LETTER_CHECK_TIER']}, {len(got['letters'])} letters"
+          + (f" ({len(got['stale'])} judgings under an older key left out)" if got["stale"] else ""))
+    letters, checker, owner_counts, notes, cost, failed = {}, {}, {}, {}, 0.0, []
+    for lid, answers in sorted(got["letters"].items()):
+        _warn_spend()
+        run, key = lid.split("/", 1)
+        ref = gp._reference(key)
+        cats = erc.row_categories(ref)
+        rows = list(cats)
+        source, source_job_id = key.split("-", 1)
+        with SessionLocal() as db:
+            job = db.scalar(select(JobListing).where(
+                JobListing.source == source, JobListing.source_job_id == source_job_id))
+            if job is None:
+                print(f"  {lid}: not in eval.db — skipped")
+                failed.append(lid)
+                continue
+            match = db.scalar(select(Match).where(Match.job_id == job.id, Match.user_id == PROFILE_ID))
+            state = LetterState(profile_id=PROFILE_ID, job=JobInfo(job_id=job.id, title=job.title, company=job.company),
+                                requirements=[Requirement.model_validate(r) for r in ref["requirements"]
+                                              if r["id"] in cats])
+            state.add_draft(gp._letter(run, key, gp.V2_RUNS))
+            must = {r.id for r in guardrails.must_cover(state)}
+            ctx = start_run(db, match.id, "eval-req-check", state)
+            try:
+                res = execute_tool(ctx, state, "check_requirements", check_requirements)
+            except (DailyQuotaError, BudgetExceededError) as exc:
+                finish_run(ctx, state, "budget_stopped")
+                print(f"Stopped: {exc}")
+                break
+            finish_run(ctx, state, "done" if res.ok else "failed")
+            cost += state.budget.cost_usd
+            if not res.ok:
+                failed.append(lid)
+                print(f"  {lid}: FAILED — {res.error}")
+                continue
+        checker[lid] = erc.checker_answers(res.summary, rows, must)
+        truth = erc.judge_truth(answers, rows)
+        letters[lid] = {"cats": cats, "truth": truth, "counts": erc.score_letter(checker[lid], truth, cats),
+                        "votes": len(answers), "cost_usd": round(state.budget.cost_usd, 6)}
+        if run == owner_run and got["all_current"].get(lid) and key in owner:
+            owner_counts[lid] = erc.score_letter(checker[lid], erc.owner_truth(owner[key], rows), cats)
+        check = state.latest_draft.checks.get("requirements")
+        notes[lid] = {"issues": check.issues if check else [],
+                      "unverified_quotes": res.summary.get("unverified_quotes", [])}
+        a = letters[lid]["counts"]["all"]
+        print(f"  {lid}: {a['rows']} rows, f.pass {a['false_pass']}, f.fail {a['false_fail']}, "
+              f"split {a['split']}  ${state.budget.cost_usd:.4f}")
+    tot = erc.totals({k: v["counts"] for k, v in letters.items()})
+    summary = {"label": args.label, "variant": sw["LETTER_CHECK_VARIANT"], "tier": sw["LETTER_CHECK_TIER"],
+               "runs": runs, "judges": judges, "settings": settings,
+               "created_at": datetime.datetime.now().isoformat(timespec="seconds"),
+               "letters_n": len(letters), "cost_usd": round(cost, 6), "failed": failed,
+               "stale": [list(s) for s in got["stale"]], "no_current": got["no_current"],
+               "totals": tot, "owner_totals": erc.totals(owner_counts), "owner_letters": len(owner_counts),
+               "checker": checker, "letters": letters}
+    (work_dir / "rows.json").write_text(json.dumps(notes, indent=2, ensure_ascii=False), encoding="utf-8")
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(json.dumps(summary, indent=2), encoding="utf-8")
+    a = tot["all"]
+    print(f"\nTotal over {len(letters)} letters: {a['rows']} rows, judge Y {a['judge_Y']}, split {a['split']}, "
+          f"false pass {a['false_pass']}, false fail {a['false_fail']}, cost ${cost:.4f}"
+          + (f"  ({len(failed)} failed)" if failed else ""))
+    print(f"Wrote {_rel(out_path)} (counts) and {_rel(work_dir / 'rows.json')} (issue lines, gitignored)")
+    return 1 if failed else 0
+
+
 def cmd_analysis_report(args) -> int:
     run_dir = RUNS_DIR / args.run_id
     path = run_dir / "checks.csv"
@@ -2983,6 +3179,14 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--split", choices=["dev", "test"], help=SPLIT_HELP + " (dev only: the test split stays closed)")
     p.add_argument("--compare", nargs="+", metavar="TAG", help="print arm means, spreads and the E1 pass rule")
     p.set_defaults(fn=cmd_match_score)
+
+    p = add("req-check", help="E8: replay check_requirements (LETTER_CHECK_VARIANT / _TIER) on judged letters "
+                              "and score it against the judge's row answers")
+    p.add_argument("--runs", metavar="RUN[,RUN]", help="the runs whose delivered letters are checked")
+    p.add_argument("--judges", metavar="TAG[,TAG]", help="judging tags of those runs (each one's votes count)")
+    p.add_argument("--label", help="this run's tag (results/v2/req-check/<tag>.json)")
+    p.add_argument("--compare", nargs="+", metavar="TAG", help="print each run's counts and the E8 pass rule")
+    p.set_defaults(fn=cmd_req_check)
 
     p = add("analysis-report", help="summarise your checks.csv grades")
     p.add_argument("run_id")

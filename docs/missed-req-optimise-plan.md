@@ -499,3 +499,48 @@ statuses (E1) that decide which rows enter it. E1 and E8 need no writer and no j
     `control`; the E3 run uses `control`. The variants stay in the code behind the switch.
   - Fix on the way: `match-score --compare` crashed printing `≥` on a cp1252 console; it now
     switches stdout to UTF-8 like the other reports (17885a4).
+- **2026-12-03. Step 3: E8 code and tooling (free).**
+  - `check_requirements.py`: `LETTER_CHECK_VARIANT` (control / strict) and `LETTER_CHECK_TIER`
+    (small / mid) are read at the start of the tool, so a typo fails before any call. The `tier`
+    argument is now `None` by default (= the switch); a caller's explicit tier still wins.
+  - `strict` prompt: the plan's 7 rules in our own words. Its examples are invented and were checked
+    against the 17 dev ads (counts only): none of AutoCAD, TIG welding, staff rostering, kitchens,
+    forklift, Xero / MYOB, Salesforce or stock control appears in one. (A first draft used PostgreSQL,
+    Excel and Python, which do appear in dev ads; replaced.) In `strict` a listing-only row is marked
+    `(LISTED)` beside `(PARTIAL)`, so rule 6 can apply; `control`'s user message is unchanged.
+  - **`missing`: one change from the plan's wording.** The plan says `missing` is "filled in both
+    variants" and also that `control` is "today's prompt and output"; the owner's rule is that every
+    switch defaults to today's behaviour, and production runs `control`. So `Coverage.missing` is in
+    the one schema shape (optional, default empty), `strict` asks for it, and **`control`'s prompt is
+    byte-identical to today's** (pinned by a test). The issue line appends `" (missing: …)"` whenever
+    it is set, in either variant. Asking `control` for it too is a default change, for the owner to
+    decide (raised at the step-4 stop).
+  - Issue lines keep the prefix `"{id} not addressed: {text!r}"` (`issue_line`); a test checks
+    `letter_lab._UNCOVERED_RE`, `_uncovered_ids` and `guardrails.uncovered_count` still read them.
+  - `letter_lab.py req-check --runs … --judges … --label …`, scorer in `scripts/eval_req_check.py`.
+    Choices the plan left open:
+    - **Truth = votes.** Every grader answer (A and B) of every judging tag is one vote, after the
+      quote check (`grading_panel._answers`); the majority wins. A tie is **split**: counted on its
+      own and left out of false pass / false fail (c7 and c8 have 2 votes a letter, c6 has 6).
+    - **Stale judgings left out:** a judging whose packet holds an older answer key than today's is
+      skipped (`key_block(packet) != _checklist_block(ref)`). This drops c6's 18 rep-1..3 judgings
+      of the 6 re-keyed ads; their key2-rep judgings count. No letter is left without a judging.
+    - **Owner's view:** `points-labels-dev-agent-v1.json` (missed_row labels = N, other missable rows
+      Y), only on dev-agent-v1 letters whose every judging was under today's key (11 letters): the
+      labels predate key v2.
+    - Rows: each key's missable rows only, with the key's status; the state holds just those rows,
+      so the checker sees nothing else. Category: listing-only (`guardrails.listing_only`), else the
+      key status.
+    - Each letter is one `eval-req-check` letter run in the eval DB (usage rows labelled). Results
+      (counts, row ids, Y / N) go to `evals/results/v2/req-check/<tag>.json`; issue lines (ad text)
+      to the gitignored `evals/work/v2/runs/req-check-<tag>/rows.json`. Dev letters only: a test-split
+      key is refused. `--compare` prints each run and the step-4 pass rule per arm.
+  - Free dry run of the inputs (no model): the 10 judging tags give **51 letters, 336 rows**
+    (168 supported, 156 partial, 12 listing-only); the judge says Y on 279, N on 50, split on 7.
+  - No existing test changed. New tests: 10 in `test_letter_draft_tools.py` (default prompt / tier /
+    marks, strict prompt and LISTED, tier routing, unknown values fail before a call, `missing` in
+    the issue line, a stub-provider run of control/small, strict/small and strict/mid) and 28 in
+    `test_eval_req_check.py` (categories, majority, the quote check flipping a vote, stale judgings,
+    owner view, checker answers, counts, the pass rule, the issue-line pattern, command guards and
+    `--compare`). Full suite **2513 passed** (`.venv` Python: the system one lacks `httpx2`, which
+    `test_grading_panel_v2.py` imports).
