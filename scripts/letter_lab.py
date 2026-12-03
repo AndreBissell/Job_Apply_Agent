@@ -710,12 +710,15 @@ def _git_commit() -> str | None:
 
 def _run_settings() -> dict:
     """What a run used (experiment checkpoints plan D13): the model and thinking level per tier, read
-    the way client.py reads them, and the commit. Saved in run.json so a checkpoint made later never
-    records the wrong day's values."""
+    the way client.py reads them, the letter pipeline's env switches (missed-req plan) and the commit.
+    Saved in run.json so a checkpoint made later never records the wrong day's values. A switch with
+    an unknown value raises here, before the run spends anything."""
     from app.llm import client
+    from app.llm.letter import switches
 
     return {"models": {t: client.model_for(t) for t in client.TIERS},
             "thinking": {t: client._thinking_level(t) for t in client.TIERS},
+            "switches": switches.current(),
             "commit": _git_commit()}
 
 
@@ -729,7 +732,7 @@ def _merge_run_settings(meta: dict, old: dict) -> None:
             return None  # one part unknown: the whole is unknown
         return now if was == now else f"{was}+{now}"
 
-    for f in ("commit", "models", "thinking"):
+    for f in ("commit", "models", "thinking", "switches"):
         if f not in old:
             meta.pop(f, None)
         elif f == "commit":
@@ -2174,6 +2177,150 @@ def cmd_analyze(args) -> int:
     return 0
 
 
+def _match_score_module():
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import eval_match_score
+
+    return eval_match_score
+
+
+def _match_score_dir() -> Path:
+    return RESULTS_DIR / "match-score"
+
+
+def _print_match_compare(ems, tags: list[str]) -> int:
+    runs = []
+    for tag in tags:
+        path = _match_score_dir() / f"{tag}.json"
+        if not path.exists():
+            print(f"No {_rel(path)}: run `match-score --label {tag}` first")
+            return 1
+        runs.append(json.loads(path.read_text(encoding="utf-8")))
+    arms = ems.arms(runs)
+    print(f"{'arm':12} {'runs':>4}  " + "  ".join(f"{m:>11}" for m in ems.MEASURES) + "   cost/run")
+    for variant, a in arms.items():
+        cells = "  ".join(f"{a['mean'][m]:5.1f} ±{a['spread'][m]:<4g}" for m in ems.MEASURES)
+        print(f"{variant:12} {a['runs']:>4}  {cells}   ${a['cost_usd']:.4f}")
+    print("(mean over the arm's runs, ± the spread between them)")
+    if "control" not in arms:
+        print("No control arm among these runs: no pass rule to apply.")
+        return 0
+    control = arms["control"]
+    if control["mean"]["U_m"] < 2:
+        print(f"control's U_m is {control['mean']['U_m']:g} (< 2): the U-route can't pass; G-route only.")
+    for variant, a in arms.items():
+        if variant == "control":
+            continue
+        v = ems.e1_verdict(a, control)
+        routes = "; ".join(f"{n}-route {'holds' if r['holds'] else 'no'} (gain {r['gain']:g}, need ≥ {r['need']:g})"
+                           for n, r in v["routes"].items())
+        print(f"{variant}: {'PASS' if v['pass'] else 'fail'}  [{routes}; S {'ok' if v['s_ok'] else 'below control'}]")
+    return 0
+
+
+def cmd_match_score(args) -> int:
+    """E1 (missed-req plan step 1): run `match_profile` alone, on the cached `analyze_job` rows, with
+    the variant from LETTER_MATCH_VARIANT, and score the statuses against the answer keys. Writes
+    counts and row ids to evals/results/v2/match-score/<label>.json and the tool's notes, for reading,
+    to the gitignored run folder."""
+    ems = _match_score_module()
+    if args.compare:
+        return _print_match_compare(ems, args.compare)
+    if args.set != "v2":
+        print("match-score needs --set v2 (the answer keys are v2's)")
+        return 1
+    if not args.label:
+        print("Give --label <tag> (or --compare <tag> <tag> ...)")
+        return 1
+    if not (args.split or args.only):
+        print("A v2 match-score needs --split dev (or --only)")
+        return 1
+    if args.split == "test":
+        print("The test split stays closed (missed-req plan): match-score runs on dev only")
+        return 1
+    out_path = _match_score_dir() / f"{args.label}.json"
+    if out_path.exists():
+        print(f"{_rel(out_path)} exists: pick a new --label")
+        return 1
+    if not EVAL_DB.exists() or not SET_FILE.exists():
+        print("Run `letter_lab.py prepare` first.")
+        return 1
+    keys = _set_keys(args)
+    _migrate_eval_db()
+    settings = _run_settings()  # raises on an unknown switch value, before any call
+
+    from sqlalchemy import select
+
+    from app.db import SessionLocal
+    from app.llm.client import BudgetExceededError, DailyQuotaError
+    from app.llm.letter.runner import execute_tool, finish_run, start_run
+    from app.llm.letter.state import JobInfo, LetterState
+    from app.llm.letter.tools.analyze_job import analyze_job
+    from app.llm.letter.tools.match_profile import match_profile
+    from app.models import JobListing, Match
+
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import grading_panel
+
+    variant = settings["switches"]["LETTER_MATCH_VARIANT"]
+    work_dir = RUNS_DIR / f"match-score-{args.label}"
+    work_dir.mkdir(parents=True, exist_ok=True)
+    print(f"match-score {args.label}: LETTER_MATCH_VARIANT={variant}, {len(keys)} ads")
+    ads, notes, cost, failed = {}, {}, 0.0, []
+    for key in keys:
+        _warn_spend()
+        ref_path = grading_panel.V2_REF / f"{key}.json"
+        if not ref_path.exists():
+            print(f"  {key}: no answer key — skipped")
+            continue
+        ref = json.loads(ref_path.read_text(encoding="utf-8"))
+        source, source_job_id = key.split("-", 1)
+        with SessionLocal() as db:
+            job = db.scalar(select(JobListing).where(
+                JobListing.source == source, JobListing.source_job_id == source_job_id))
+            if job is None:
+                print(f"  {key}: not in eval.db — skipped")
+                continue
+            match = db.scalar(select(Match).where(Match.job_id == job.id, Match.user_id == PROFILE_ID))
+            state = LetterState(profile_id=PROFILE_ID, job=JobInfo(job_id=job.id, title=job.title, company=job.company))
+            ctx = start_run(db, match.id, "eval-match-score", state)
+            try:
+                r1 = execute_tool(ctx, state, "analyze_job", analyze_job)
+                r2 = execute_tool(ctx, state, "match_profile", match_profile) if r1.ok else None
+            except (DailyQuotaError, BudgetExceededError) as exc:
+                finish_run(ctx, state, "budget_stopped")
+                print(f"Stopped: {exc}")
+                break
+            ok = r1.ok and r2 is not None and r2.ok
+            finish_run(ctx, state, "done" if ok else "failed")
+            cost += state.budget.cost_usd
+            if not ok:
+                failed.append(key)
+                print(f"  {key}: FAILED — {r1.error if not r1.ok else r2.error}")
+                continue
+            if r1.summary.get("source") != "cache":
+                print(f"  {key}: note — analyze_job was not cached (source {r1.summary.get('source')})")
+            ad = ems.score_ad(ref, {r.id: r.status for r in state.requirements})
+            ad["cost_usd"] = round(state.budget.cost_usd, 6)
+            ad["second_look"] = r2.summary.get("second_look")
+            ads[key] = ad
+            notes[key] = [{"id": r.id, "status": r.status, "evidence": r.evidence, "note": r.note}
+                          for r in state.requirements]
+            print(f"  {key}: G {ad['G']}  U {ad['U']}  U_m {ad['U_m']}  S {ad['S']}/{ad['rows']}  "
+                  f"${state.budget.cost_usd:.4f}")
+    tot = ems.totals(ads)
+    summary = {"label": args.label, "variant": variant, "split": args.split, "settings": settings,
+               "created_at": datetime.datetime.now().isoformat(timespec="seconds"),
+               "ads": ads, "failed": failed, "totals": tot, "cost_usd": round(cost, 6)}
+    (work_dir / "rows.json").write_text(json.dumps(notes, indent=2, ensure_ascii=False), encoding="utf-8")
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(json.dumps(summary, indent=2), encoding="utf-8")
+    print(f"\nTotal over {len(ads)} ads: G {tot['G']}  U {tot['U']}  U_m {tot['U_m']}  S {tot['S']}/{tot['rows']}  "
+          f"cost ${cost:.4f}" + (f"  ({len(failed)} failed)" if failed else ""))
+    print(f"Wrote {_rel(out_path)} (counts) and {_rel(work_dir / 'rows.json')} (notes, gitignored)")
+    return 1 if failed else 0
+
+
 def cmd_analysis_report(args) -> int:
     run_dir = RUNS_DIR / args.run_id
     path = run_dir / "checks.csv"
@@ -2827,6 +2974,14 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--only", nargs="+", metavar="KEY", help="just these set keys (e.g. seek-94419843)")
     p.add_argument("--split", choices=["dev", "test"], help=SPLIT_HELP)
     p.set_defaults(fn=cmd_analyze)
+
+    p = add("match-score", help="E1: run match_profile alone (LETTER_MATCH_VARIANT) and score it against "
+                                "the answer keys")
+    p.add_argument("--label", help="this run's tag (results/v2/match-score/<tag>.json)")
+    p.add_argument("--only", nargs="+", metavar="KEY", help="just these set keys")
+    p.add_argument("--split", choices=["dev", "test"], help=SPLIT_HELP + " (dev only: the test split stays closed)")
+    p.add_argument("--compare", nargs="+", metavar="TAG", help="print arm means, spreads and the E1 pass rule")
+    p.set_defaults(fn=cmd_match_score)
 
     p = add("analysis-report", help="summarise your checks.csv grades")
     p.add_argument("run_id")

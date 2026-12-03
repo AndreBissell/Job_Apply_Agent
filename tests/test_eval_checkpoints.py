@@ -142,7 +142,8 @@ def test_allowlist_is_pinned():
     assert ec.COMPARABLE_KEYS == ("set", "split", "judge", "scorer_sha256", "judgings")
     assert ec.SETTINGS_KEYS == ("run", "judge_tags", "judge_backends", "commit", "engine", "models", "thinking",
                                 "prices_seen", "given_by_hand",  # given_by_hand: D13, added on purpose in step 2
-                                "rejudged")  # rejudged: judge-noise plan step 6, added on purpose
+                                "rejudged",  # rejudged: judge-noise plan step 6, added on purpose
+                                "switches")  # switches: missed-req plan step 1, added on purpose
     assert ec.REJUDGED_KEYS == ("key", "stale", "by")
     assert ec.TASK_KEYS == ("model", "calls", "in", "cached", "out", "think", "cost_usd", "ms")
     assert ec.PROBLEM_KEYS == ("n", "low", "high", "lost")
@@ -1270,6 +1271,65 @@ def test_a_resumed_run_keeps_its_first_settings_and_marks_a_change():
     meta = copy.deepcopy(new)
     lab._merge_run_settings(meta, {"results": []})  # a run started before D13: its first letters are unknown
     assert meta == {}
+
+
+# ---------------------------------------------------------------------------
+# The letter pipeline's env switches (docs/missed-req-optimise-plan.md, Switches)
+# ---------------------------------------------------------------------------
+SWITCHES = {"LETTER_MATCH_VARIANT": "explain", "LETTER_CHECK_VARIANT": "control", "LETTER_CHECK_TIER": "small",
+            "LETTER_SHOULD_ADDRESS": "0"}
+
+
+def test_run_settings_record_every_switch(monkeypatch):
+    from app.llm.letter import switches
+    monkeypatch.setattr(lab, "_git_commit", lambda: "abc1234")
+    for name in switches.SWITCHES:
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("LETTER_MATCH_VARIANT", "explain")
+    assert lab._run_settings()["switches"] == SWITCHES
+    monkeypatch.setenv("LETTER_CHECK_TIER", "large")
+    with pytest.raises(switches.SwitchError, match="LETTER_CHECK_TIER='large'"):
+        lab._run_settings()  # a typo stops the run before it spends anything
+
+
+def test_a_resumed_run_marks_a_switch_change_and_an_old_run_has_none():
+    meta = {"switches": dict(SWITCHES, LETTER_MATCH_VARIANT="control")}
+    lab._merge_run_settings(meta, {"switches": SWITCHES})
+    assert meta["switches"]["LETTER_MATCH_VARIANT"] == "explain+control"
+    assert meta["switches"]["LETTER_CHECK_TIER"] == "small"
+    meta = {"switches": dict(SWITCHES)}
+    lab._merge_run_settings(meta, {"results": []})  # first written before switches were saved: unknown
+    assert "switches" not in meta
+
+
+def test_a_checkpoint_copies_the_run_switches_and_an_old_run_has_none():
+    cp = _build(run_meta=_run(switches=SWITCHES))
+    assert cp["settings"]["switches"] == SWITCHES
+    assert "switches" not in _build()["settings"]
+    ec.check_allowlist(cp)
+    bad = copy.deepcopy(cp)
+    bad["settings"]["switches"]["LETTER_MATCH_VARIANT"] = "has a space"
+    with pytest.raises(ec.CheckpointError):
+        ec.check_allowlist(bad)
+
+
+def test_run_halves_must_share_switches():
+    a, b = _halves()
+    a["switches"], b["switches"] = SWITCHES, dict(SWITCHES, LETTER_SHOULD_ADDRESS="1")
+    with pytest.raises(ec.CheckpointError, match="differ in switches"):
+        ec.join_run_halves([a, b])
+    b["switches"] = dict(SWITCHES)
+    assert ec.join_run_halves([a, b])["switches"] == SWITCHES
+
+
+def test_settings_diff_and_the_report_list_switches():
+    a = _build(run_meta=_run(switches=SWITCHES))
+    b = _build(run_meta=_run(switches=dict(SWITCHES, LETTER_SHOULD_ADDRESS="1")))
+    assert ec.settings_diff(a, b) == [("switches.LETTER_SHOULD_ADDRESS", "0", "1")]
+    assert ec.settings_diff(a, _build())[-1] == ("switches.LETTER_SHOULD_ADDRESS", "0", None)
+    cells = ec._setting_cells(a)
+    assert cells["switch `LETTER_MATCH_VARIANT`"] == "`explain`"
+    assert not any(k.startswith("switch ") for k in ec._setting_cells(_build()))
 
 
 # ---------------------------------------------------------------------------

@@ -13,6 +13,12 @@ The model proposes; code disposes (``_validate``): pointers must resolve to real
 profile text, a bare skills-list entry can't make a requirement ``supported`` by
 itself, and "supported/partial with no valid evidence" is demoted to ``gap``. A model
 that hallucinates a pointer or inflates its confidence is corrected here, not trusted.
+
+Experiment E1 (docs/missed-req-optimise-plan.md), switch ``LETTER_MATCH_VARIANT``:
+``control`` is the prompt above unchanged; ``explain`` adds an explain-then-decide
+block to it; ``second_look`` keeps the control prompt and then asks once more, on the
+missable rows it marked gap, whether a profile entry shows the same activity (gap ->
+partial only, pointers checked the same way).
 """
 
 from __future__ import annotations
@@ -23,6 +29,7 @@ from typing import Any, Literal
 from pydantic import BaseModel
 
 from app.llm.client import complete_json
+from app.llm.letter import switches
 from app.llm.letter.runner import ToolContext, ToolError
 from app.llm.letter.gap_policy import apply_remembered
 from app.llm.letter.state import LetterState, Requirement
@@ -30,6 +37,7 @@ from app.llm.letter.state import LetterState, Requirement
 logger = logging.getLogger(__name__)
 
 MAX_EVIDENCE = 3
+VARIANT_SWITCH = "LETTER_MATCH_VARIANT"
 
 
 class MatchedRequirement(BaseModel):
@@ -95,6 +103,78 @@ profile fact could confirm or contradict, and if a fact confirms those, it is \
 supported.
 """
 
+# E1 `explain`: appended to the control prompt. Examples are invented, never from an eval ad.
+_EXPLAIN_BLOCK = """
+HOW TO DECIDE supported, partial or gap (every requirement except not_for_letter ones). \
+Explain first, then decide, and write it in note in this order:
+1. The activity the requirement asks for, in a few words.
+2. The nearest activity anywhere in the profile (skills list and every experience \
+sentence), in a few words.
+3. The verdict, from how the two compare:
+- the same activity, at the level asked: supported;
+- a neighbouring activity that would transfer (the same kind of work with a different \
+tool, or at a lower level or smaller scale): partial;
+- only a shared topic, with a different activity (studying it, building a product \
+about it, working near people who do it): gap.
+Before choosing gap, name the profile entry you checked that came closest, so the \
+verdict shows what was compared.
+Examples of note:
+- "asks: building dashboards in Power BI; nearest: built Tableau dashboards for a \
+sales team (experience:3#s2); different tool -> partial"
+- "asks: writing SQL against a data warehouse; nearest: SQL used in one uni project \
+(qualification:2); lower level -> partial"
+- "asks: managing supplier contracts; nearest: a thesis on procurement policy \
+(qualification:5); topic only -> gap"
+"""
+
+# E1 `second_look`: one narrow call on the missable rows the first pass marked gap.
+_SECOND_LOOK_PROMPT = """\
+A first pass compared a job's requirements against ONE candidate's profile and marked \
+the requirements below as gaps: nothing in the profile backs them. Take a second, \
+careful look at each one. Judge only from the profile text given; never assume \
+experience that is not written there.
+
+For each requirement, ask: does any entry in the profile (an experience sentence, a \
+qualification, a project, a listed skill) show this SAME activity, either fully or with \
+a different tool or at a lower level? For example, Tableau dashboards for a "Power BI \
+dashboards" requirement, or answering customer emails for a "customer support" \
+requirement, are the same activity. A shared subject is not: a thesis about logistics \
+does not show "coordinating freight bookings".
+
+status:
+- partial: an entry shows the same activity, fully or with a different tool or at a \
+lower level. Cite it.
+- gap: no entry shows the same activity. Keep it a gap rather than stretching.
+
+evidence: for partial, 1 to 3 pointers copied EXACTLY from the square brackets in the \
+profile (the text between the brackets, without the brackets). Prefer an experience \
+sentence to a skills-list entry. Never invent or alter a pointer. Empty for gap.
+
+note: one short sentence naming the entry and why it is the same activity, or why \
+nothing is.
+
+Return every requirement id listed, once.
+"""
+
+
+class SecondLookItem(BaseModel):
+    id: str
+    status: Literal["supported", "partial", "gap"]
+    evidence: list[str]
+    note: str
+
+
+class SecondLook(BaseModel):
+    matches: list[SecondLookItem]
+
+
+def _variant() -> str:
+    return switches.value(VARIANT_SWITCH)
+
+
+def _system_prompt(variant: str) -> str:
+    return _SYSTEM_PROMPT + _EXPLAIN_BLOCK if variant == "explain" else _SYSTEM_PROMPT
+
 
 def _targets(state: LetterState) -> list[Requirement]:
     """The requirements to judge: all of them on the first pass; afterwards only the
@@ -117,6 +197,28 @@ def _build_prompt(state: LetterState, ctx: ToolContext, targets: list[Requiremen
     )
 
 
+def _counts(state: LetterState) -> dict[str, int]:
+    counts: dict[str, int] = {}
+    for r in state.requirements:
+        counts[r.status] = counts.get(r.status, 0) + 1
+    return counts
+
+
+def _clean_pointers(req: Requirement, pointers: list[str], ctx: ToolContext, corrections: list[str]) -> list[str]:
+    """The model's pointers that resolve to real profile text, deduplicated, at most MAX_EVIDENCE."""
+    valid: list[str] = []
+    for pointer in pointers:
+        # Models sometimes copy the surrounding brackets or quote the pointer.
+        pointer = pointer.strip().strip("[]`'\" ").strip()
+        if pointer in valid:
+            continue
+        if ctx.index.resolve(pointer) is None:
+            corrections.append(f"{req.id}: dropped unresolvable pointer {pointer!r}")
+            continue
+        valid.append(pointer)
+    return valid[:MAX_EVIDENCE]
+
+
 def _validate(
     state: LetterState, ctx: ToolContext, proposed: ProfileMatch, targets: list[Requirement] | None = None,
 ) -> dict[str, Any]:
@@ -132,17 +234,7 @@ def _validate(
             corrections.append(f"{req.id}: missing from the model's answer -> gap")
             continue
 
-        valid: list[str] = []
-        for pointer in m.evidence:
-            # Models sometimes copy the surrounding brackets or quote the pointer.
-            pointer = pointer.strip().strip("[]`'\" ").strip()
-            if pointer in valid:
-                continue
-            if ctx.index.resolve(pointer) is None:
-                corrections.append(f"{req.id}: dropped unresolvable pointer {pointer!r}")
-                continue
-            valid.append(pointer)
-        valid = valid[:MAX_EVIDENCE]
+        valid = _clean_pointers(req, m.evidence, ctx, corrections)
 
         status = m.status
         if req.letter_role == "not_for_letter":
@@ -159,14 +251,59 @@ def _validate(
         req.status, req.evidence = status, valid
         req.note = " ".join((m.note or "").split()) or None
 
-    counts: dict[str, int] = {}
-    for r in state.requirements:
-        counts[r.status] = counts.get(r.status, 0) + 1
     return {
-        "by_status": counts,
+        "by_status": _counts(state),
         "pending_gaps": [r.id for r in state.pending_gaps()],
         "corrections": corrections,
     }
+
+
+def _second_look_rows(state: LetterState) -> list[Requirement]:
+    """Rows a letter could be charged for missing that the first pass called a gap: essential or
+    important, headline or mention (so never not_for_letter), not yet decided by the user."""
+    return [r for r in state.requirements
+            if r.status == "gap" and r.importance in ("essential", "important")
+            and r.letter_role in ("headline", "mention") and r.user_decision is None]
+
+
+def _second_look(state: LetterState, ctx: ToolContext) -> dict[str, Any] | None:
+    """E1 `second_look`: one mid call over the qualifying gap rows. It may move a row from gap to
+    partial only, with pointers that pass the same checks as ``_validate``; every change is listed
+    in the returned corrections. None (and no call) when no row qualifies."""
+    rows = _second_look_rows(state)
+    if not rows:
+        return None
+    lines = []
+    for r in rows:
+        first = f" (first pass: {r.note})" if r.note else ""
+        lines.append(f"{r.id} [{r.importance} / {r.letter_role}] {r.text}{first}")
+    data = complete_json(
+        _SECOND_LOOK_PROMPT,
+        "REQUIREMENTS MARKED GAP\n" + "\n".join(lines)
+        + "\n\nPROFILE (cite pointers from the square brackets)\n" + ctx.index.prompt_catalog(),
+        schema=SecondLook,
+        tier="mid",
+        task="match_second_look",
+        job_id=state.job.job_id,
+        run_id=ctx.run.id,
+    )
+    answer = {m.id.strip(): m for m in SecondLook.model_validate(data).matches}
+    corrections: list[str] = []
+    upgraded: list[str] = []
+    for req in rows:
+        m = answer.get(req.id)
+        if m is None or m.status == "gap":
+            continue
+        valid = _clean_pointers(req, m.evidence, ctx, corrections)
+        if not valid:
+            corrections.append(f"{req.id}: second look said {m.status} with no valid evidence -> stays gap")
+            continue
+        req.status, req.evidence = "partial", valid
+        req.note = " ".join((m.note or "").split()) or req.note
+        upgraded.append(req.id)
+        capped = " (capped: never supported)" if m.status == "supported" else ""
+        corrections.append(f"{req.id}: second look gap -> partial{capped}")
+    return {"asked": [r.id for r in rows], "upgraded": upgraded, "corrections": corrections}
 
 
 def _summary_status(state: LetterState, summary: dict[str, Any]) -> dict[str, Any]:
@@ -188,9 +325,10 @@ def match_profile(state: LetterState, ctx: ToolContext) -> dict[str, Any]:
     if not state.requirements:
         raise ToolError("no requirements yet: run analyze_job first")
 
+    variant = _variant()  # raises on an unknown value, before any call
     targets = _targets(state)
     data = complete_json(
-        _SYSTEM_PROMPT,
+        _system_prompt(variant),
         _build_prompt(state, ctx, targets),
         schema=ProfileMatch,
         tier="mid",
@@ -199,8 +337,16 @@ def match_profile(state: LetterState, ctx: ToolContext) -> dict[str, Any]:
         run_id=ctx.run.id,
     )
     summary = _validate(state, ctx, ProfileMatch.model_validate(data), targets)
-    if len(targets) < len(state.requirements):
+    rematch = len(targets) < len(state.requirements)
+    if rematch:
         summary["rematched"] = [r.id for r in targets]
+    elif variant == "second_look":  # never on a resumed run's re-match of only `unknown` rows
+        look = _second_look(state, ctx)
+        if look is not None:
+            summary["corrections"] += look.pop("corrections")
+            summary["second_look"] = look
+            summary["by_status"] = _counts(state)
+            _summary_status(state, summary)  # an upgraded essential row no longer waits on the user
     remembered = apply_remembered(state, ctx)
     if remembered:
         summary["remembered_no"] = remembered

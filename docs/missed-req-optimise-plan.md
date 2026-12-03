@@ -406,7 +406,7 @@ statuses (E1) that decide which rows enter it. E1 and E8 need no writer and no j
 ## Done when
 
 - [x] Decisions D1–D6 settled (2026-12-03, delegated by the owner).
-- [ ] Baseline pytest count recorded before any code (step 0).
+- [x] Baseline pytest count recorded before any code (step 0): 2447 passed.
 - [ ] E1: variants and `match-score` built and tested; runs done with go-ahead; measure checkpoint
       written; kept or not, with the reason.
 - [ ] E8: variants and `req-check` built and tested; runs done with go-ahead; measure checkpoint
@@ -446,3 +446,35 @@ statuses (E1) that decide which rows enter it. E1 and E8 need no writer and no j
     behind an environment switch, unlike E4, whose arms were edited straight into the prompts.
   - Issue-line prefixes were fixed so `_UNCOVERED_RE` and `uncovered_count` keep counting must-cover
     rows only.
+- **2026-12-03. Step 0: baseline.** Full `python -m pytest` on f2f1ecd (plan committed, no code
+  changed): **2447 passed**, 0 failed, 0 skipped.
+- **2026-12-03. Step 1: E1 code and tooling (free).**
+  - `app/llm/letter/switches.py`: the four switches, their allowed values (default first),
+    `value()` raises `SwitchError` on an unknown value, `current()` for run records.
+  - `match_profile.py`: `control` sends `_SYSTEM_PROMPT` unchanged; `explain` appends
+    `_EXPLAIN_BLOCK` (invented examples only); `second_look` makes one mid call
+    (`task="match_second_look"`) after `_validate`. Pointer cleaning moved into `_clean_pointers`,
+    shared by both passes (same behaviour; the existing tests pass unchanged).
+  - Second-look details the plan left open: it asks rows that are gap, essential or important,
+    headline or mention, **and have no `user_decision` yet**; it runs before `apply_remembered`, so
+    an upgraded row is no longer a remembered-"No" gap; its schema accepts `supported`, which code
+    caps to partial (logged as "capped: never supported"), so a stray answer can't fail the tool;
+    `pending_gaps` is recomputed after it.
+  - `letter_lab.py run` (and `match-score`) save `switches` in run.json; a resumed run marks a
+    changed switch `old+new`, like `thinking`. `eval_checkpoints`: `switches` joins
+    `SETTINGS_KEYS`, `HALF_FIELDS`, `settings_diff` and the report's settings table (only for runs
+    that saved them; older runs show *unknown*).
+  - `letter_lab.py match-score` with the scorer in `scripts/eval_match_score.py`. Choices the plan
+    left open: the key's **not_for_letter rows are left out** of G, U and S (eligibility is judged
+    from profile facts, not evidence); a split row's base id (R1 when R1b exists) is left out with
+    it; `--split test` is refused. Counts and row ids go to `evals/results/v2/match-score/<tag>.json`;
+    the tool's notes to the gitignored `evals/work/v2/runs/match-score-<tag>/rows.json`. `--compare`
+    prints arm means, spreads and the step-2 pass rule per arm.
+  - Stub smoke test on one dev ad (`second_look`, no spend): `analyze_job` came from the cache, rows
+    joined, the second look asked only missable gap rows. Outputs deleted.
+  - **Changed test:** `test_eval_checkpoints.py::test_allowlist_is_pinned` gains `"switches"` in
+    the pinned `SETTINGS_KEYS` tuple. The test exists so a new field is added on purpose with it; the
+    rest of it is unchanged.
+  - New tests: 7 in `test_letter_tools.py` (variants), 5 in `test_eval_checkpoints.py` (switch
+    recording, halves, diff, report), 16 in `test_eval_match_score.py` (scorer, pass rule, command
+    guards and `--compare`). Full suite **2475 passed**; `js_globals --check` OK.

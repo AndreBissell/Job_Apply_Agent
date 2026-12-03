@@ -393,6 +393,136 @@ def test_eligibility_evidence_is_never_cited_and_user_decisions_survive_a_rematc
 
 
 # ---------------------------------------------------------------------------
+# match_profile variants (E1, docs/missed-req-optimise-plan.md step 1)
+# ---------------------------------------------------------------------------
+_E1_ROWS = [
+    _req(1, "Build REST APIs", importance="essential", role="headline"),
+    _req(2, "Write SQL reports", importance="important", role="mention"),
+    _req(3, "Kubernetes", importance="nice_to_have", role="mention"),
+    _req(4, "CI/CD pipelines", importance="important", role="implied", implied_by=[1]),
+    _req(5, "Australian work rights", importance="essential", role="not_for_letter"),
+]
+
+
+@pytest.fixture()
+def e1_llm(monkeypatch, fake_llm):
+    """fake_llm, also recording each call's system prompt and tier, with five rows that cover every
+    second-look rule (missable headline + mention, nice-to-have, implied, eligibility)."""
+    fake_llm.by_task["analyze_job"] = _analysis(_E1_ROWS)
+    systems: list[dict] = []
+    inner = mp.complete_json
+
+    def fake(system, user, schema=None, **kw):
+        systems.append({"task": kw.get("task"), "system": system, "tier": kw.get("tier")})
+        return inner(system, user, schema=schema, **kw)
+
+    monkeypatch.setattr(mp, "complete_json", fake)
+    fake_llm.systems = systems
+    return fake_llm
+
+
+def _all_gaps_first_pass():
+    return _matches(*[(f"R{i}", "gap", [], "nothing") for i in range(1, 6)])
+
+
+def _run_match(db, llm, variant, monkeypatch, first=None, second=None):
+    if variant is None:
+        monkeypatch.delenv("LETTER_MATCH_VARIANT", raising=False)
+    else:
+        monkeypatch.setenv("LETTER_MATCH_VARIANT", variant)
+    state, ctx = _analysed(db, llm)
+    llm.by_task["match_profile"] = first or _all_gaps_first_pass()
+    if second is not None:
+        llm.by_task["match_second_look"] = second
+    return state, ctx, execute_tool(ctx, state, "match_profile", mp.match_profile)
+
+
+def test_control_is_the_default_and_its_prompt_is_unchanged(db, e1_llm, monkeypatch):
+    for variant in (None, "control"):
+        _run_match(db, e1_llm, variant, monkeypatch)
+        assert e1_llm.systems[-1]["system"] == mp._SYSTEM_PROMPT
+    assert [s["task"] for s in e1_llm.systems] == ["match_profile", "match_profile"]  # no second look
+
+
+def test_explain_changes_only_the_prompt(db, e1_llm, monkeypatch):
+    first = _matches(("R1", "supported", ["experience:12#s1"], "a"), ("R2", "partial", ["skill:7"], "b"),
+                     ("R3", "gap", [], "c"), ("R4", "gap", [], "d"), ("R5", "supported", [], "e"))
+    s_ctl, _, r_ctl = _run_match(db, e1_llm, "control", monkeypatch, first=first)
+    user_ctl = e1_llm.calls[-1]["user"]
+    s_exp, _, r_exp = _run_match(db, e1_llm, "explain", monkeypatch, first=first)
+
+    ctl, exp = e1_llm.systems[-2], e1_llm.systems[-1]
+    assert exp["system"] == ctl["system"] + mp._EXPLAIN_BLOCK and exp["system"] != ctl["system"]
+    assert (exp["task"], exp["tier"]) == (ctl["task"], ctl["tier"]) == ("match_profile", "mid")
+    assert e1_llm.calls[-1]["user"] == user_ctl
+    assert [(r.status, r.evidence) for r in s_exp.requirements] == [(r.status, r.evidence) for r in s_ctl.requirements]
+    assert r_exp.summary == r_ctl.summary
+    assert [s["task"] for s in e1_llm.systems].count("match_second_look") == 0
+
+
+def test_second_look_makes_no_call_when_no_row_qualifies(db, e1_llm, monkeypatch):
+    # R1 and R2 backed; the gaps left are nice-to-have, implied and eligibility rows only
+    first = _matches(("R1", "supported", ["experience:12#s1"], "a"), ("R2", "partial", ["skill:7"], "b"),
+                     ("R3", "gap", [], "c"), ("R4", "gap", [], "d"), ("R5", "gap", [], "e"))
+    _, _, result = _run_match(db, e1_llm, "second_look", monkeypatch, first=first)
+    assert result.ok and "second_look" not in result.summary
+    assert [s["task"] for s in e1_llm.systems] == ["match_profile"]
+
+
+def test_second_look_asks_only_missable_gaps_and_upgrades_only_to_partial(db, e1_llm, monkeypatch):
+    second = _matches(("R1", "supported", ["experience:12#s1"], "built APIs at Acme"),
+                      ("R2", "gap", [], "no SQL reports"))
+    state, _, result = _run_match(db, e1_llm, "second_look", monkeypatch, second=second)
+
+    look = e1_llm.calls[-1]
+    assert look["task"] == "match_second_look" and look["kw"]["tier"] == "mid"
+    asked = look["user"].split("PROFILE")[0]
+    assert "R1 [essential / headline] Build REST APIs" in asked and "R2 [important / mention]" in asked
+    assert all(f"R{i} " not in asked for i in (3, 4, 5))  # nice-to-have, implied, eligibility
+    r1, r2 = state.requirements[:2]
+    assert (r1.status, r1.evidence, r1.note) == ("partial", ["experience:12#s1"], "built APIs at Acme")
+    assert (r2.status, r2.evidence) == ("gap", [])
+    assert result.summary["second_look"] == {"asked": ["R1", "R2"], "upgraded": ["R1"]}
+    assert "R1: second look gap -> partial (capped: never supported)" in result.summary["corrections"]
+    assert result.summary["by_status"] == {"partial": 1, "gap": 4}
+    assert result.summary["pending_gaps"] == []  # the essential headline is no longer a gap
+
+
+def test_second_look_drops_unresolvable_pointers(db, e1_llm, monkeypatch):
+    second = _matches(("R1", "partial", ["experience:99#s1", "[experience:12#s2]"], "deployed services"),
+                      ("R2", "partial", ["made up"], "x"))
+    state, _, result = _run_match(db, e1_llm, "second_look", monkeypatch, second=second)
+    r1, r2 = state.requirements[:2]
+    assert (r1.status, r1.evidence) == ("partial", ["experience:12#s2"])
+    assert (r2.status, r2.evidence, r2.note) == ("gap", [], "nothing")  # nothing valid left: stays a gap
+    c = result.summary["corrections"]
+    assert "R1: dropped unresolvable pointer 'experience:99#s1'" in c
+    assert "R2: dropped unresolvable pointer 'made up'" in c
+    assert "R2: second look said partial with no valid evidence -> stays gap" in c
+    assert result.summary["second_look"]["upgraded"] == ["R1"]
+
+
+def test_second_look_is_skipped_on_an_unknown_only_rematch(db, e1_llm, monkeypatch):
+    state, ctx, _ = _run_match(db, e1_llm, "second_look", monkeypatch,
+                               second=_matches(("R1", "gap", [], "n"), ("R2", "gap", [], "n")))
+    assert [s["task"] for s in e1_llm.systems] == ["match_profile", "match_second_look"]
+    state.requirements[1].status = "unknown"  # an ask_user "Yes" added profile rows for R2
+    e1_llm.by_task["match_profile"] = _matches(("R2", "gap", [], "still nothing"))
+    result = execute_tool(ctx, state, "match_profile", mp.match_profile)
+    assert result.summary["rematched"] == ["R2"] and "second_look" not in result.summary
+    assert [s["task"] for s in e1_llm.systems] == ["match_profile", "match_second_look", "match_profile"]
+
+
+def test_unknown_match_variant_raises_before_any_call(db, e1_llm, monkeypatch):
+    state, ctx = _analysed(db, e1_llm)
+    monkeypatch.setenv("LETTER_MATCH_VARIANT", "explian")
+    e1_llm.by_task["match_profile"] = _all_gaps_first_pass()
+    result = execute_tool(ctx, state, "match_profile", mp.match_profile)
+    assert not result.ok and "LETTER_MATCH_VARIANT='explian'" in result.error
+    assert e1_llm.systems == []
+
+
+# ---------------------------------------------------------------------------
 # runner
 # ---------------------------------------------------------------------------
 def test_steps_are_numbered_logged_and_state_persisted(db, fake_llm):

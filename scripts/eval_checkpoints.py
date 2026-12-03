@@ -51,7 +51,7 @@ _GATE_VERSION = re.compile(r"v\d{1,3}")
 _FLOOR_ID = re.compile(r"F\d{1,2}")
 COMPARABLE_KEYS = ("set", "split", "judge", "scorer_sha256", "judgings")
 SETTINGS_KEYS = ("run", "judge_tags", "judge_backends", "commit", "engine", "models", "thinking", "prices_seen",
-                 "given_by_hand", "rejudged")
+                 "given_by_hand", "rejudged", "switches")
 REJUDGED_KEYS = ("key", "stale", "by")  # settings.rejudged: a re-judge under today's key replaced a stale letter
 # Settings the owner may type in for a run that did not save them (D13); `given_by_hand` names them.
 HAND_SETTINGS = ("commit", "thinking")
@@ -195,6 +195,11 @@ def check_allowlist(cp: dict) -> None:
         _keys(s.get(f, {}), TIERS, f"settings.{f}")
         for tier, v in s.get(f, {}).items():
             _name(v, f"settings.{f}.{tier}", nullable=True)
+    if "switches" in s and not isinstance(s["switches"], dict):
+        _fail("settings.switches", "must be an object")
+    for name, v in s.get("switches", {}).items():  # the letter pipeline's env switches (missed-req plan)
+        _name(name, "settings.switches")
+        _name(v, f"settings.switches.{name}", nullable=True)
     for model, price in s.get("prices_seen", {}).items():
         _name(model, "settings.prices_seen")
         if not isinstance(price, list) or len(price) != 3:
@@ -334,7 +339,7 @@ def _is_current(rec: dict, key: str, current: dict[str, str] | None) -> bool:
 
 
 # What every half of a run split into parallel halves must share: the same code, settings and split.
-HALF_FIELDS = ("engine", "strong_model", "split", "models", "thinking", "commit")
+HALF_FIELDS = ("engine", "strong_model", "split", "models", "thinking", "commit", "switches")
 
 
 def join_run_halves(metas: list[dict]) -> dict:
@@ -669,7 +674,8 @@ def build_letters_checkpoint(existing: list[dict], *, run_meta: dict, judgings: 
             "thinking": {t: thinking[t] for t in TIERS if t in thinking},
             "prices_seen": {m: list(prices[m]) for m in used if m in prices},
             "given_by_hand": [h for h in HAND_SETTINGS if h in given_by_hand],
-        } | ({"rejudged": rejudged} if rejudged else {}),
+        } | ({"rejudged": rejudged} if rejudged else {})
+          | ({"switches": dict(run_meta["switches"])} if run_meta.get("switches") else {}),
         "totals": {"letters": len(letters), "cost_usd": round(sum(x["cost_usd"] for x in letters), 6),
                    "seconds": round(sum(x["seconds"] for x in letters), 1),
                    "points_mean": _mean([x["points"] for x in judged]) if judged else None},
@@ -986,6 +992,10 @@ def settings_diff(a: dict, b: dict) -> list[tuple[str, object, object]]:
             x, y = sa.get(f, {}).get(tier), sb.get(f, {}).get(tier)
             if x != y:
                 out.append((f"{f}.{tier}", x, y))
+    wa, wb = sa.get("switches", {}), sb.get("switches", {})
+    for name in sorted(set(wa) | set(wb)):
+        if wa.get(name) != wb.get(name):
+            out.append((f"switches.{name}", wa.get(name), wb.get(name)))
     pa, pb = sa.get("prices_seen", {}), sb.get("prices_seen", {})
     for m in sorted(set(pa) & set(pb)):
         if pa[m] != pb[m]:
@@ -1384,6 +1394,8 @@ def _setting_cells(cp: dict) -> dict[str, str]:
         out[f"thinking, {tier}"] = show(s.get("thinking", {}).get(tier), "thinking")
     for m, p in sorted(s.get("prices_seen", {}).items()):
         out[f"price `{m}`"] = f"${p[0]:.2f} / ${p[1]:.2f} / ${p[2]:.3f}"
+    for name, v in sorted(s.get("switches", {}).items()):  # only runs that saved them (missed-req plan)
+        out[f"switch `{name}`"] = show(v)
     return out
 
 
@@ -1405,7 +1417,8 @@ def _what_changed(cmp: dict) -> list[str]:
               "did not save it and it was not typed in):", "",
               "| Setting | A | B | Differs |", "|---|---|---|---|"]
     for f in [*ca, *(f for f in cb if f not in ca)]:
-        x, y = ca.get(f, "not used"), cb.get(f, "not used")
+        missing = UNKNOWN if f.startswith("switch ") else "not used"  # a run from before switches were saved
+        x, y = ca.get(f, missing), cb.get(f, missing)
         lines.append(f"| {f} | {x} | {y} | {'yes' if x != y else ''} |")
     c = a["comparable"]
     if "model" in cmp:
