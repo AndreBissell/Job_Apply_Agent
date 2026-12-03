@@ -152,3 +152,53 @@ One row per paired ad, the letter that fell most first. Points in brackets are e
 - A measure that never moved (σ = 0) shows *no noise reference yet*, never T = 0.
 - **No conclusion from one letter.** The per-letter table says where to look; the means decide.
 - Cost at today's prices is recomputed from each letter's tokens with `client.PRICES` (thinking billed as output, cached input at the cached price); *as recorded* is what was logged at the time.
+
+## 8. Quality gate v1
+
+`evals/results/v2/gate-v1.json` (docs/quality-gate-plan.md). **Warnings only**: nothing is refused; keeping a version is the owner's call (a version kept below a floor says why in its note).
+
+Checkpoint: **c7**. Parent: c6. Anchor: c6.
+Unit: totals over the 17 dev letters, A/B grader mean (c7 1 judging; several judgings are averaged).
+
+### Floors (§2)
+
+| # | Floor | c7 | Limit | Result |
+|---|---|---|---|---|
+| F1 | Serious untrue claims (untrue high) | 0 | 0 | OK |
+| F2 | Points, mean of all letters | 7.22 | ≥ 6.8 | OK |
+| F3 | Points, mean of the relevant letters | 7.23 | ≥ 6.5 | OK |
+| F4 | Untrue claims, all levels | 7 | ≤ 11 | OK |
+| F5 | Letters with any untrue claim | 5.5 | ≤ 9 | OK |
+| F6 | Missed must-cover rows | 1.5 | ≤ 4 | OK |
+| F7 | Missed important rows | 21.5 | ≤ 22 | OK |
+| F8 | Mix-ups, all levels / high | 2 / 0 | ≤ 11 / ≤ 2 | OK |
+| F9 | Weak examples, all levels / high | 9.5 / 4 | ≤ 13 / ≤ 6 | OK |
+| F10 | Letters with no personal reason | 15 | ≤ 15 | OK |
+| F11 | Generic, high | 1 | ≤ 3 | OK |
+| F12 | Stock phrasing, high (12+ hits) | 0 | ≤ 6 | OK |
+| F13 | Letters over 340 words / too long, high | 0 / 0 | 0 / 0 | OK |
+| F14 | Bad letters: below 6.0 / below 5.0 | 3 / 1 | ≤ 5 / ≤ 2 | OK |
+| F15 | Letters that stopped at a limit (never clean) | 1 | ≤ 2 | OK |
+
+### Change warnings (§3)
+
+| Line | Check | Against | Value | Rule | Result |
+|---|---|---|---|---|---|
+| 0 | Run valid | — | valid | 17 letters, all judged; dev split, judge v1, A/B mean | OK |
+| 1 | Truth floor | — | F1 OK | the floor wins (§2) | OK |
+| 2 | points, mean d, all letters | parent c6 | -0.12 over 17 ads | OK >= -0.25; WARN <= -0.5 | OK |
+| 3 | points, mean d, relevant letters | parent c6 | -0.05 over 10 ads | OK >= -0.4; WARN <= -0.6 | OK |
+| 4 | points, mean d, all letters | anchor c6 | -0.12 over 17 ads | OK >= -0.25; WARN < -0.4 | OK |
+| 5 | untrue, points lost / letter | anchor c6 | +0.02 over 17 ads | OK <= +0.25; WARN > +0.5 | OK |
+| 6 | missed rows, points lost / letter | anchor c6 | +0.40 over 17 ads | OK <= +0.25; WARN > +0.5 | **CHECK** |
+| 6 | must-cover misses, total | anchor c6 | -0.50 over 17 ads | OK <= +2; WARN > +2 | OK |
+| 7 | mix-up, points lost / letter | anchor c6 | -0.23 over 17 ads | OK <= +0.15; WARN > +0.3 | OK |
+| 7 | weak example, points lost / letter | anchor c6 | +0.01 over 17 ads | OK <= +0.15; WARN > +0.3 | OK |
+| 7 | no personal reason, points lost / letter | anchor c6 | +0.12 over 17 ads | OK <= +0.15; WARN > +0.3 | OK |
+| 8 | Tails | — | F14 OK | the floor wins (§2) | OK |
+| 9 | Process | — | F13 OK, F15 OK | the floor wins (§2) | OK |
+| 10 | Cost and time | parent c6 | cost -$0.1017 (upper -$0.0556); time -282 s (upper -185 s) | OK: cost or time 90% upper bound < 0, and the plan's own target | OK |
+
+Results: OK = nothing to do. CHECK = one extra writer draw of the arm (a repeat, `--aa-of`), decided on the draws pooled; at most one extra draw. WARN = keeping it anyway takes a reason in the checkpoint note.
+
+Result: **all floors met**. Change warnings: CHECK on line 6.

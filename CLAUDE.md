@@ -290,7 +290,7 @@ Docs to read for each area:
 | Current stage: agent optimisation | docs/agent-optimisation-plan.md |
 | Eval set v2 / letter metrics | docs/eval-set-plan.md, docs/letter-metrics-plan.md |
 | Judge procedure and grading standard | evals/grading-panel.md, evals/grading-standard-v2.md |
-| Experiment checkpoints / judge noise | docs/experiment-checkpoints-plan.md, docs/judge-noise-plan.md |
+| Experiment checkpoints / judge noise / quality gate | docs/experiment-checkpoints-plan.md, docs/judge-noise-plan.md, docs/quality-gate-plan.md |
 | AI screeners' biases (lines we never cross) | docs/ai-recruitment-research.md |
 | Quick Apply markup samples | docs/quick-apply-samples.md |
 | Any finished feature | its docs/<name>-plan.md, and PROGRESS.md |
@@ -410,9 +410,11 @@ start; scripts that touch a DB need it run first.
   phrase list and the limit never go into the standard the judge reads, and the judge
   never gets the repo.
 - After each finished experiment: `letter_lab.py checkpoint --set v2 <run> --judge <tag>
-  --experiment E# --kept|--not-kept [--verdict pass|fail --rule "..."]` (halves joined with a
-  comma; `--judge` twice = averaged), then `compare --set v2 cN [cM]` and `history --set v2`
-  (docs/experiment-checkpoints-plan.md). Baseline is c6 (answer key v2 of 2026-12-01, 3 judgings; replaces c5);
+  --experiment E# --kept|--not-kept --gate v1 [--verdict pass|fail --rule "..."]` (halves joined
+  with a comma; `--judge` twice = averaged), then `compare --set v2 cN [cM] --gate v1` and
+  `history --set v2` (docs/experiment-checkpoints-plan.md). Gate v1 (evals/results/v2/gate-v1.json,
+  frozen; a change is gate-v2) is WARNINGS ONLY: a checkpoint below a floor still saves and may be
+  kept, with the reason in its note (docs/quality-gate-plan.md). Baseline is c6 (answer key v2 of 2026-12-01, 3 judgings; replaces c5);
   `letter_lab.py noise --set v2 <run>` reports judge noise (docs/judge-noise-plan.md).
 - Writer rules must target a general failure, not particular dev letters.
 - The real profile is frozen as of 2026-10-20. Strong fit = score 85+ and no must-have gap
