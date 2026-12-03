@@ -37,7 +37,9 @@ always the owner's call.
 ## Done when
 
 - [x] The owner has reviewed this plan and agreed the numbers (2026-12-03).
-- [ ] Writer noise is measured (step 2 below) and the numbers marked ⟨σ⟩ are confirmed or adjusted.
+- [x] Writer noise is measured (step 2 below) and the numbers marked ⟨σ⟩ are confirmed or adjusted.
+      (2026-12-03: σ_w 0.66, 90% CI 0.33-0.88; lines 2 and 3 hold within rounding, no gate-v2. But the
+      repeat came out +0.70 above c7, so a run-day effect is open: Decision log.)
 - [x] The gate is frozen in `evals/results/v2/gate-v1.json`, and `compare` prints the scorecard: each
       floor OK or BELOW, and each §3 line OK / CHECK / WARN. Nothing is refused. (2026-12-03)
 - [x] `checkpoint` records which floors a version is below, so `history` shows it. (2026-12-03)
@@ -353,7 +355,7 @@ does exactly that, and it also measures writer noise, so one paid run settles bo
 1. ~~**Owner review of §2 and §3**~~ done 2026-12-03: floors F2 6.8, F7 22; floors and §3 lines warn,
    never block; metrics only, no letter reading; the §3 numbers (including the -0.40 budget) accepted
    as proposed.
-2. **Writer-noise run** (**PAID**, needs a go-ahead):
+2. **Writer-noise run** (**PAID**). **DONE 2026-12-03**: checkpoint c8 (Decision log):
    - What: the c7 settings again on all 17 dev ads, judged once by A + B. About $2.70 Gemini plus 34
      judge calls (about 70 minutes, one at a time, resumable).
    - It gives σ_w for points and for each metric directly: c7 vs c7', same writer, so the per-ad
@@ -427,3 +429,99 @@ does exactly that, and it also measures writer noise, so one paid run settles bo
     stay as they are (append-only). `history` gets a Floors column only once a checkpoint has been
     gated, so the report is unchanged until then. `compare-c6-c7.md` was regenerated with `--gate v1`
     (section 8 added, sections 1-7 unchanged).
+- 2026-12-03. **Step 2 done: the writer-noise run (c7 repeated).** Owner's go-ahead; the overrun (below) was
+  approved mid-run.
+  - **Run:** `dev-agent-think-med-g4ra` (the 9 ads of c7's half a) + `-g4rb` (the 8 of half b), `--split dev`,
+    engine agent. Settings and models are c7's (strong / mid / small thinking = medium / medium / low, via
+    GEMINI_THINKING_STRONG=medium; both run.json files say so). Commit 6b1dcda, whose `app/` equals 4488136.
+    0 errors. Judged once by A + B with judge v1 (pinned CLI 2.1.317, no refusal), tags `think-med-g4ra-1`
+    and `think-med-g4rb-1`; `v2-check` clean; merged `--estimator ab-mean`.
+  - **Checkpoint c8:** `--aa-of c7 --not-kept`, experiment E4, parent c7, no verdict, `--gate v1`; all floors
+    met. Pooled c7 + c8 against c6: all floors met; line 6 **CHECK** (+0.254), everything else OK.
+  - **Spend:** Gemini $3.47 recorded (plus one letter lost part-way when the run was paused and resumed),
+    against the $2.70 estimate. The overrun is extra drafts (1.47 → 1.88 a letter). Judge: 34 calls.
+    Wall time about 50 min to write and about 25 min to judge (`--jobs 3`).
+  - **σ_w, writer noise per letter** (d = c8 − c7 per ad; each side 1 draw, 1 A/B-mean judging).
+    Formula: Var(d) = 2σ_w² + 2σ_j², so σ_w = √(max(0, (Var(d) − 2σ_j²) / 2)). σ_j is taken from c6's 3
+    judgings the §1.3 way: the single-grader SD pooled over each letter's 6 answers (df 85), divided by
+    √2. Cost, time and drafts have σ_j = 0. The 90% CIs are bootstraps over the 17 ads, with c6's 17
+    letters resampled independently for σ_j (10,000 draws, seeded). Var(d) is taken about mean(d), so the
+    shift below is left out of σ_w. Script and output: `evals/work/v2/writer-noise/` (gitignored).
+
+    | Measure | mean d (c8 − c7) | SD(d) | σ_j | **σ_w** | 90% CI | sign-flip p (2-sided) | c8 better / worse |
+    |---|---|---|---|---|---|---|---|
+    | Points | +0.70 | 1.05 | 0.338 | **0.66** | 0.33-0.88 | 0.016 | 13 / 3 |
+    | Untrue (lost / letter) | -0.18 | 0.97 | 0.188 | **0.66** | 0.33-0.87 | 0.56 | 5 / 3 |
+    | Missed row | -0.29 | 0.74 | 0.224 | **0.48** | 0.18-0.65 | 0.18 | 6 / 2 |
+    | Mix-up | +0.03 | 0.15 | 0.138 | **0.00** | 0.00-0.11 | 0.75 | 1 / 2 |
+    | Weak example | -0.19 | 0.57 | 0.112 | **0.39** | 0.22-0.50 | 0.24 | 6 / 2 |
+    | No personal reason | -0.06 | 0.23 | 0 | **0.16** | 0.09-0.21 | 0.44 | 4 / 1 |
+    | Generic | -0.03 | 0.08 | 0.034 | **0.04** | 0.00-0.08 | 0.50 | 2 / 0 |
+    | Stock phrasing | +0.03 | 0.12 | 0 | **0.09** | 0.04-0.11 | 0.63 | 1 / 3 |
+    | Too long | -0.01 | 0.14 | 0.063 | **0.08** | 0.00-0.14 | 1.00 | 1 / 1 |
+    | Cost ($ / letter, today's prices) | +0.048 | 0.099 | 0 | **0.070** | 0.045-0.087 | 0.063 | 6 / 11 |
+    | Seconds / letter | +153 | 138 | 0 | **97** | 60-124 | <0.001 | 1 / 16 |
+    | Drafts | +0.41 | 0.94 | 0 | **0.66** | 0.47-0.79 | 0.15 | 2 / 6 |
+
+    σ_j cross-checks for points: the direct same-input repeat SD of c6's judgings is 0.379 (df 34), which
+    `compare` uses; the A/B-gap self-estimates are c7 0.317 and c8 0.373. `compare c8` gives σ_w 0.638 with
+    σ_j 0.379. Untrue and missed rows carry the writer noise, as §1.4 bounded; untrue is noisier than the
+    bound (0.66 against ≤ 0.49).
+  - **The repeat is not a null: c8 is +0.70 points above c7** (13 ads up, 3 down; two-sided p 0.016;
+    `compare` zone "gain", T 0.51). The same code and settings also wrote 1.3 times as many drafts
+    (+0.41 a letter) and took +153 s a letter (16 of 17 ads slower, including ads that kept the same
+    number of drafts). The cause is outside the repo: the preview model or the API behaved differently
+    on 2026-12-03 from 2026-12-02 (latency, revision rate), or c7 was a poor draw (an A/A lands this far
+    out about 1 time in 60). Judge noise is normal: c8's self-estimate is 0.373, within c6's range.
+    **What it means:** a run-day effect may exist that no σ_w captures, because pairing by ad cancels the
+    ad, not the day. A parent run on another day then carries it into d. Not settled by one pair.
+  - **Missed rows (line 6) and F7, settled:** missed important rows were c6 11.5, c7 21.5, **c8 16.0**,
+    pooled 18.75. c7's 21.5 was partly a bad draw (c8 has fewer on 6 ads and more on 2), but the rise
+    over c6 is real: pooled vs c6 is +0.43 rows a letter (sign-flip p 0.019). Points lost to missed
+    rows, pooled vs c6: **+0.254, SE 0.14** (c7 alone +0.40, c8 alone +0.11; 90% CI +0.01 to +0.49).
+    **Verdict: CHECK, on the edge** (OK is ≤ +0.25). The one extra draw is spent (no re-running until it
+    passes), so it stays a recorded CHECK, and c7 stays kept for its cost saving. Must-cover misses
+    pooled 1.25 against c6's 2.0 (OK).
+  - **F7 (limit 22): keep it.** Pooled 18.75; one run's SD of the 17-letter total is 2.7 rows at the
+    measured noise. A writer of c7 + c8's quality now goes past 22 about 11% of the time by chance,
+    against about 40% assumed from c7 alone. The §2 rule would still give c6 + 2 SD = 16.9 → 17, so 22
+    remains the owner's accepted trade-off, not a noise margin. A re-set to 20 would put a c7-level run
+    past it about 30% of the time: not recommended.
+  - **The ⟨σ⟩ numbers, recomputed** (σ_j 0.338; one draw a side unless stated):
+
+    | | Plan (σ_w 0.60) | Measured σ_w 0.66 | At the upper CI 0.88 | Measured, against the 2-draw parent c7 + c8 |
+    |---|---|---|---|---|
+    | T, all 17 | 0.47 | 0.51 | 0.64 | 0.44 |
+    | T/2 (line 2's OK edge, -0.25) | 0.24 | 0.25 | 0.32 | 0.22 |
+    | Smallest certified drop (line 2's WARN edge, -0.50) | 0.50 | 0.54 | 0.68 | 0.47 |
+    | T₁₀, relevant 10 (line 3: -0.40 / -0.60) | 0.62 | 0.66 | 0.84 | 0.58 |
+
+    **Lines 2 and 3 hold.** At the measured σ_w each number moves by 0.04 or less. Against the parent
+    an arm now meets (c7 and c8 pooled, 2 draws), each lands at or under the plan's figure. Only the
+    upper CI (0.88) would move them (-0.32 / -0.68), and one pair can't pin σ_w that closely. **No
+    gate-v2 proposal for the numbers.**
+  - **Floors, "c6 + about 2 SD" with the measured noise** (one run's SD of the 17-letter total,
+    √(17 (σ_w² + σ_j²)), in each floor's unit; frozen limit in brackets): F2 6.98 [6.8]; F3 6.79 [6.5];
+    F4 12.3 [11]; F5 9.4 [9]; F6 3.6 [4]; F8 10.1 / 1.6 [11 / 2]; F9 12.8 / 7.3 [13 / 6]; F10 13.6 [15];
+    F11 2.4 [3]; F14 4.9 / 2.4 [5 / 2]; F15 4.1 [2]. Every floor is within about one noise SD of the rule,
+    so all hold. F4 and F9 high are now a little tighter than the rule: a c7 + c8-quality run goes past
+    them about 3% and 2% of the time. F10 sits at the owner's 15, above the rule's 13.6; a c7 + c8-quality
+    run (14) goes past 15 about 22% of the time. F15 (2) is the most likely floor to fire by chance
+    (about 17%). None needs a gate-v2 change yet. Review them after 3 experiments (step 5).
+  - **Judge-noise step 7's table:** σ_w 0.66 (CI 0.33-0.88) is in the "σ_w > 0.5" row. Dev can't confirm
+    a total-score gain below about 0.5 even with 2 draws a side. Writer experiments are decided on their
+    targeted measure with a no-harm guard on points; D3 is used only for a claimed score gain. The
+    "mean(d) beyond T, p < 0.05" row also fired, for this fresh-run repeat (see above). Step 7 itself
+    (a replay A/A of dev-agent-v1) is still open; this run informs it and replaces it only if the owner
+    agrees.
+  - **Tools:** `noise --set v2 <run>` refuses c8's run ("needs at least two judgings": c8 is judged once),
+    so there is no noise-<run>.md. `compare-c7-c8.md` and `history.md` were regenerated.
+  - **Recommended, not run:** one fresh c6 draw (about $4.40), now ideally **on the same day as** a fresh
+    c7-settings draw (about $3.50), to separate "c6 was lucky on missed rows" from a run-day effect.
+    **Owner, 2026-12-03: optional, not now.** Parked in future_work/same-day-baseline-draw.md. Meanwhile the
+    next experiment runs its control on the same day as its arm.
+- 2026-12-03. **Tests after c8 (changed, not loosened).** `test_c6_and_c7_reproduce_the_plans_floor_table...`
+  and `test_c7_against_c6_gives_the_plans_dry_run` read the live checkpoints, and once c8 existed the gate
+  pooled c7 with it (by design), so c7's §2 / §3 numbers no longer came out. They now read the record up to c7
+  (the `real` fixture), with every assertion unchanged. New: `test_c7_pooled_with_its_repeat_c8_gives_the_step_2_scorecard`
+  (all floors met, points 7.57, missed important rows 18.75, only line 6 CHECK at +0.25). Suite 2447 passed.

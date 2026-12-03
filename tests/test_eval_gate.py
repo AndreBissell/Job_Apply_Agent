@@ -150,9 +150,18 @@ PLAN_TABLE = {  # docs/quality-gate-plan.md §2, rounded as the plan prints them
 
 
 @pytest.fixture(scope="module")
-def real():
+def real_all():
     cps = ec.load(RESULTS / "checkpoints.jsonl")
     return cps, {c["id"]: c for c in cps}
+
+
+@pytest.fixture(scope="module")
+def real(real_all):
+    """The record as it stood when the plan's §2 table and §3 dry run were written (c0-c7). A later writer
+    repeat of c7 (c8) is pooled with it by design, so c7 alone is read from the checkpoints up to c7."""
+    cps, _ = real_all
+    upto = [c for c in cps if int(c["id"][1:]) <= 7]
+    return upto, {c["id"]: c for c in upto}
 
 
 @pytest.mark.parametrize("cid, parent", [("c6", "c0"), ("c7", "c6")])
@@ -180,6 +189,23 @@ def test_c7_against_c6_gives_the_plans_dry_run(real):
     assert "cost -$0.1017 (upper -$0.0556); time -282 s" in got[(10, "Cost and time")]["value"]
     assert [k for k, ln in got.items() if ln["result"] != eg.OK] == [(6, "missed rows, points lost / letter")]
     assert eg.result_line(res).endswith("Change warnings: CHECK on line 6.")
+
+
+def test_c7_pooled_with_its_repeat_c8_gives_the_step_2_scorecard(real_all):
+    """Plan §4 step 2 (Decision log 2026-12-03): c8 repeats c7, so c7 and c8 are scored as 2 draws against
+    c6: all floors met, line 6 CHECK at +0.25 (0.254), everything else OK."""
+    cps, by_id = real_all
+    if "c8" not in by_id:
+        pytest.skip("no c8 in the record")
+    from app.llm import client
+    for subject in ("c7", "c8"):  # either draw gives the pool's scorecard
+        res = eg.evaluate(cps, REAL_GATE, by_id[subject], by_id["c6"], client.PRICES)
+        assert res["subject"] == ["c7", "c8"] and res["parent"] == ["c6"] and res["floors_below"] == []
+        assert round(res["values"]["points.mean"], 2) == pytest.approx(7.57)
+        assert round(res["values"]["missed_row.low"], 2) == pytest.approx(18.75)
+        got = {(ln["line"], ln["name"]): ln for ln in res["lines"]}
+        assert got[(6, "missed rows, points lost / letter")]["value"].startswith("+0.25")
+        assert [k for k, ln in got.items() if ln["result"] != eg.OK] == [(6, "missed rows, points lost / letter")]
 
 
 # ---------------------------------------------------------------------------

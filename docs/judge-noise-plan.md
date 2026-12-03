@@ -567,3 +567,16 @@ The existing `compare-c0-c2/c3/c4.md` pair old-key with new-key judgings. They s
     `key_sha` differs is stale whatever its flag says, and a re-judge joined after it with a comma replaces it,
     recorded in `settings.rejudged` (eval_checkpoints `_is_current` / `_join`; allowlisted, 12 tests added,
     the pinned SETTINGS_KEYS test updated on purpose, none weakened).
+- **2026-12-03. A fresh-run writer + judge A/A, informing step 7 (quality-gate plan step 2; not step 7
+  itself).** c8 = c7's settings run again (`dev-agent-think-med-g4ra` + `-g4rb`), judged once A + B, v1,
+  ab-mean, `--aa-of c7`. Formula: σ_w² = (Var(d) − 2σ_j²) / 2, with σ_j 0.338 (c6, single-grader SD / √2).
+  Result: **σ_w 0.66 points a letter, 90% CI 0.33-0.88** (`compare c8`: 0.638 with σ_j 0.379). Per
+  problem: untrue 0.66, missed row 0.48, weak example 0.39, no personal reason 0.16, the rest ≤ 0.09. The
+  first noise reference for cost / time / drafts: $0.070, 97 s and 0.66 drafts a letter. In step 7's table
+  that is the **σ_w > 0.5 row**: dev can't confirm a total-score gain below about 0.5 even with 2 draws a
+  side, so writer experiments are decided on their targeted measure with a points no-harm guard. The
+  **"mean(d) beyond T, p < 0.05" row also fired**: c8 − c7 = +0.70 (p 0.016), with 1.3 times the drafts and
+  +153 s a letter at the same code and settings. That points to a run-day effect (model or API behaviour)
+  that pairing by ad doesn't cancel. It argues for E3's control arm being run **on the same day** as its
+  arm. Step 7 (replay of dev-agent-v1) stays open; whether this run replaces it is the owner's call.
+  Details: docs/quality-gate-plan.md Decision log, 2026-12-03.

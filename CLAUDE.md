@@ -45,8 +45,11 @@ Overview: README.md. Architecture: docs/ARCHITECTURE.md. DB design: docs/databas
 - **Judging:** Opus (judge v1, CLI) decides pass/fail; Gemini 4 Hydrogen (`hydrogen-v1`, ~$5 and
   ~10 min a screen) gives a cheap direction between runs during a task (docs/neon-judge-plan.md
   decision 10, step 4b; rules below). Gemini judging spend so far ~$14 of a US$150 ceiling.
-- **Judge noise** (docs/judge-noise-plan.md): steps 0–6 done (key review 2026-12-01: 6 rows changed,
-  re-judged); next is the paid writer-noise run (step 7), needing the `replay` tool (not built).
+- **Judge / writer noise** (docs/judge-noise-plan.md): steps 0–6 done. The writer-noise run (quality-gate
+  plan step 2) is done 2026-12-03: c8 = a repeat of c7, σ_w 0.66 (CI 0.33–0.88); the gate's numbers hold.
+  c8 came out +0.70 above c7 (p 0.016), a possible run-day effect, so run an experiment's control on the
+  same day as its arm (the same-day c6 + c7 draw is optional: future_work/same-day-baseline-draw.md).
+  Step 7 (replay A/A) still needs the `replay` tool (not built).
 
 Open manual checks (the owner drives them; each list is at the end of its plan):
 - Letter rewrite + letter date — docs/letter-rewrite-plan.md
