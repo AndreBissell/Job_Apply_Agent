@@ -2189,6 +2189,7 @@ def _match_score_dir() -> Path:
 
 
 def _print_match_compare(ems, tags: list[str]) -> int:
+    _utf8_stdout()  # ± and ≥ below; a Windows console defaults to cp1252
     runs = []
     for tag in tags:
         path = _match_score_dir() / f"{tag}.json"
