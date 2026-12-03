@@ -1188,6 +1188,18 @@ def _uncovered_ids(draft: dict) -> set[str] | None:
     return {m.group(1) for i in check["issues"] if (m := _UNCOVERED_RE.match(i))}
 
 
+_SHOULD_RE = re.compile(r"^(R\d+) should be addressed")  # the E3 tier's issue format (guardrails)
+
+
+def _should_ids(draft: dict) -> set[str] | None:
+    """Should-address ids check_requirements found missing on a draft (blocking or the one
+    warning); None if it never ran. Always empty with LETTER_SHOULD_ADDRESS off."""
+    check = draft["checks"].get("requirements")
+    if check is None:
+        return None
+    return {m.group(1) for i in [*check["issues"], *check.get("warnings", [])] if (m := _SHOULD_RE.match(i))}
+
+
 def _loop_rows(run_dir: Path) -> list[dict]:
     """Per job: each draft's checks and words, and what each revision changed."""
     from app.llm.letter.tools.revise import changed_pct
@@ -1202,6 +1214,7 @@ def _loop_rows(run_dir: Path) -> list[dict]:
         drafts = json.loads(path.read_text(encoding="utf-8"))["drafts"]
         per_draft = [{
             "version": d["version"], "words": word_count(d["text"]), "uncovered": _uncovered_ids(d),
+            "should_missing": _should_ids(d),
             "checks": {n: (c["passed"] if (c := d["checks"].get(n)) else None)
                        for n in ("claims", "requirements", "style")},
         } for d in drafts]
@@ -1217,6 +1230,7 @@ def _loop_rows(run_dir: Path) -> list[dict]:
                 "fixed": [n for n in a["checks"] if a["checks"][n] is False and b["checks"][n] is True],
             })
         rows.append({**r, "per_draft": per_draft, "revisions": revisions,
+                     "should_tier": (meta.get("switches") or {}).get("LETTER_SHOULD_ADDRESS", "0"),
                      "final_version": r.get("final_version", len(drafts))})
     return rows
 
@@ -1408,6 +1422,9 @@ def cmd_loop_report(args) -> int:
     mark = {True: "✓", False: "✗", None: "–"}
     lines = [
         f"# Revision loop: {args.run_id}", "",
+        f"SHOULD ADDRESS tier (LETTER_SHOULD_ADDRESS): {'on' if rows and rows[0]['should_tier'] == '1' else 'off'}"
+        + ("; per draft, `should-miss` lists the should-address ids found missing." if rows and rows[0]['should_tier'] == '1' else ""),
+        "",
         "Per draft: check_claims / check_requirements / style_lint (✓ pass, ✗ fail, – not run), word count, "
         "and the must-cover ids found missing. Per revision: share of words changed, must-cover items covered "
         "before and missing after (**dropped**), whether it went over the word limit, and the checks it broke "
@@ -1419,6 +1436,7 @@ def cmd_loop_report(args) -> int:
         drafts = "<br>".join(
             f"v{d['version']} {''.join(mark[d['checks'][n]] for n in ('claims', 'requirements', 'style'))} "
             f"{d['words']}w" + (f" missing {','.join(sorted(d['uncovered']))}" if d["uncovered"] else "")
+            + (f" should-miss {','.join(sorted(d['should_missing']))}" if d.get("should_missing") else "")
             for d in r["per_draft"])
         revs = "<br>".join(
             f"→v{v['to']}: {v['changed_pct']}% changed, {v['words']}w"

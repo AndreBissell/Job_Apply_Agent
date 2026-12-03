@@ -184,6 +184,23 @@ _DESCRIPTIONS = {
 }
 
 
+# E3 (docs/missed-req-optimise-plan.md): check_requirements' description while
+# LETTER_SHOULD_ADDRESS=1. Off, the agent sees exactly today's description.
+_CHECK_REQUIREMENTS_TIERED = (
+    "Confirm the latest draft addresses every requirement it must cover (headline items and "
+    "essential mentions the profile backs with more than a skill listing) and the SHOULD ADDRESS "
+    "ones (important mentions it backs): one missing must-cover item fails the check, and so do "
+    "2 or more missing should-address items (exactly 1 is a warning). Use it once on every new "
+    "draft. Do not run it twice on the same draft."
+)
+
+
+def _description(name: str) -> str:
+    if name == "check_requirements" and guardrails.should_address_on():
+        return _CHECK_REQUIREMENTS_TIERED
+    return _DESCRIPTIONS[name]
+
+
 _SIDE_FNS = {
     "answer_screening": lambda: answer_screening,
     "suggest_learning": lambda: suggest_learning,
@@ -221,6 +238,6 @@ def build_registry(gap_policy: GapPolicy, side_outputs_enabled: Iterable[str] = 
         (FINISH, None, _gate_finish),
     ]
     return {
-        name: RegisteredTool(spec=ToolSpec(name=name, description=_DESCRIPTIONS[name]), fn=fn, gate=gate)
+        name: RegisteredTool(spec=ToolSpec(name=name, description=_description(name)), fn=fn, gate=gate)
         for name, fn, gate in entries
     }

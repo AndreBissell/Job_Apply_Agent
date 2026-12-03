@@ -669,13 +669,13 @@ Each numbered item is one pass of `_processing_idle_loop`, roughly 20 s apart (`
     | c | `ask_user` (`gap_policy.py::ask_user_gaps`) | none | Only if a must-have requirement has no evidence and no decision. Adds questions to the state; the run stops as `waiting_user`. See 4.5. |
     | d | `tools/generate.py::generate_letter` | `[AI strong]` (`complete_json`, `WRITER_TIER`) | Gate `guardrails.can_generate` (draft 1 only, no undecided gaps). Writer prompt = style guide + your writing sample (`style.py`) + evidence. Returns the letter **and its own list of claims with sources**. Stored in `state.drafts`. |
     | e | `tools/check_claims.py::check_claims` | code + `[AI mid]` | Stage 1, code: every cited source must resolve to real profile text; links and emails not in the profile block. Stage 2: a judge model rates each claim supported / overstated / unsupported. |
-    | f | `tools/check_requirements.py::check_requirements` | `[AI small]` | Does the draft still cover every must-cover item? Quotes are verified in code. |
+    | f | `tools/check_requirements.py::check_requirements` | `[AI small]` | Does the draft still cover every must-cover item (and, with `LETTER_SHOULD_ADDRESS=1`, the should-address tier: 2+ missing block)? Quotes are verified in code. |
     | g | `tools/style_lint.py::style_lint` | none | Banned phrases, US spellings, dashes, stock openings and closings. |
     | h | `tools/revise.py::revise_letter` | `[AI strong]` | Only if a check failed and all three ran (`guardrails.can_revise`). Fixes the failed items, then e-g run again. Capped at `max_drafts`. |
     | i | `tools/answer_screening.py`, `suggest_learning.py`, `suggest_resume_tweaks.py` | `[AI mid]` / `[AI small]` / `[AI mid]` | "Side outputs", each once, not charged to the tool-call cap. `finish` is refused while one is due. Results go into `state.side_outputs`. |
     | j | `finish` | none | Accepted only if `guardrails.can_finish` passes (all three checks passed on the **latest** draft), or the draft cap is reached with every check run. |
 
-20. **`outcome.py::conclude`**: picks `guardrails.best_draft`, ranked by passed claims check, then fewest missing must-cover items, then passed style, then the later draft. `is_clean` = all three checks passed. Then **`runner.finish_run`** `[DB write: letter_runs.status='done' (or budget_stopped/failed), finished_at, final_draft_version]`.
+20. **`outcome.py::conclude`**: picks `guardrails.best_draft`, ranked by passed claims check, then fewest missing must-cover items, then fewest missing should-address items (tier on only), then passed style, then the later draft. `is_clean` = all three checks passed. Then **`runner.finish_run`** `[DB write: letter_runs.status='done' (or budget_stopped/failed), finished_at, final_draft_version]`.
 21. Back in **`production.py::_run_pipeline`** -> **`land_letter`** `[DB write: INSERT/UPDATE cover_letters.generated_content]`. `edited_content` (your edits) is never overwritten. Emits SSE `cover_letter_ready` and `letter_run_done` (with `clean` and `open_issues`).
     - Important for reviewers: if no draft passed, **the best draft still lands**, with its open issues shown in the sidebar. This can include one that failed `check_claims`. The flag is the only guard, by design.
 22. **Sidebar**: `connectEvents` (`sidebar_events.js`) hears the event -> `scheduleReload` -> `loadJobs` (`sidebar_jobs.js`) -> `GET /jobs`. Expanding the card calls `GET /jobs/{id}/letter-info` (`app/api/letters.py::letter_info` -> `app/llm/letter/view.py::letter_info`, `[DB read: letter_runs.state]`) to show open issues, what was left out and why, and eligibility notes.
@@ -971,7 +971,7 @@ Terms from 2.1 (backend, endpoint, ORM, migration, LLM, tier, SSE, Manifest V3) 
 | `LetterState` | The one object every tool reads and writes, saved as JSON on the run. | `app/llm/letter/state.py` |
 | Requirements checklist | The ad turned into a list of requirements, each with importance and letter role. Cached on the job. | `tools/analyze_job.py` |
 | Evidence pointer | A reference from a requirement or claim to a specific profile row; checked in code. | `state.py` (resolver) |
-| `must_cover` / `may_use` / `do_not_claim` | What the letter must mention, may mention, and must not claim. | `guardrails.py` |
+| `must_cover` / `should_address` / `may_use` / `do_not_claim` | What the letter must mention, should mention (E3 tier, empty unless `LETTER_SHOULD_ADDRESS=1`), may mention, and must not claim. | `guardrails.py` |
 | Guardrail / gate | A code rule that allows or refuses the agent's next move. | `guardrails.py`, `registry.py` |
 | Refusal | A tool call a gate blocked. Free, explained back to the model, capped at 4. | `agent.py` |
 | Draft / revise | Draft 1 comes from `generate`; later drafts come from `revise` after a failed check. | `tools/generate.py`, `tools/revise.py` |

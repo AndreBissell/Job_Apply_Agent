@@ -415,11 +415,12 @@ statuses (E1) that decide which rows enter it. E1 and E8 need no writer and no j
       guard, see the Decision log.)
 - [ ] E3: tier built and tested; same-day judged runs done with go-ahead; checkpoints with
       `--gate v1`; `compare` and `history` regenerated; kept or not, with the reason.
-- [ ] With every switch at its default, production behaviour is unchanged, pinned by tests (the
-      golden writer context, `must_cover`, `_flags`).
-- [ ] Both engines (`agent`, `workflow`) pass their tests with the switches on and off.
+- [x] With every switch at its default, production behaviour is unchanged, pinned by tests (the
+      golden writer context, `must_cover`, `_flags`). (`tests/test_should_address.py`, step 5.)
+- [x] Both engines (`agent`, `workflow`) pass their tests with the switches on and off. (Stub-LLM
+      end-to-end runs in `tests/test_should_address.py`, every switch off and every one on.)
 - [ ] The ENTIRE `python -m pytest` suite passes, plus `python scripts/js_globals.py --check`.
-- [ ] New tests for every function, variant and tool listed in steps 1, 3 and 5.
+- [x] New tests for every function, variant and tool listed in steps 1, 3 and 5.
 - [ ] No existing test weakened: none deleted, skipped, xfailed or loosened. Every changed test is
       listed in the Decision log with its reason.
 - [ ] No private data in any commit (`git diff --cached` checked; hooks pass).
@@ -589,3 +590,43 @@ statuses (E1) that decide which rows enter it. E1 and E8 need no writer and no j
     control/small.
   - The `missing` question from step 3 is moot: `control` stays byte-identical to today's prompt
     and never asks for `missing`, so production is unchanged.
+- **2026-12-03. Step 5: E3 code, the SHOULD ADDRESS tier (free, off by default).**
+  - `guardrails.py`: `should_address(state)` (empty unless `LETTER_SHOULD_ADDRESS=1`): supported or
+    partial, not left out, not listing-only, `important` + `mention`, not must-cover. `may_use` leaves
+    its rows out; `must_cover` unchanged. Issue prefixes: must-cover `"{id} not addressed: "`,
+    should-address `"{id} should be addressed: "` (`SHOULD_ISSUE_RE`); neither matches the other's
+    pattern. `uncovered_count` counts every requirements issue that is **not** a should line (so an old or
+    hand-made issue line still counts as must-cover, as before). New `should_uncovered_count` (issues +
+    warnings; 0 while the switch is off). `best_draft` key: (claims, −must, −should, style, version).
+  - `check_requirements.py`: must + should + may rows in one call; should misses go through
+    `should_line` (with `missing` when set); 2 or more → `issues` (fails), exactly 1 → `warnings`
+    (`SHOULD_BLOCK_AT = 2`, D1). **One refinement of the plan:** the result dict gains `should_address` /
+    `should_uncovered` **only while the switch is on**. The orchestrator reads each tool's result JSON
+    (`agent._brief`), so adding keys while off would change what the control agent sees.
+  - Writer (`generate.py`): a `SHOULD ADDRESS (with this evidence):` block between MUST ADDRESS and MAY
+    USE, omitted when empty. The plan's rule text (`_SHOULD_RULE`) goes in right after the MUST/MAY
+    paragraph ("…MAY USE items only where they fit naturally.") via `writer_rules()`, only while on.
+  - Reviser (`revise.py`): while on, the requirements fix reads "a MUST ADDRESS or SHOULD ADDRESS
+    requirement the letter misses …, as a clause in the paragraph whose theme it shares where you can";
+    the claims fix's "before cutting" check and the closing reminder name both tiers. A single should
+    miss reaches the reviser only as a "fix only if easy" warning line, like every other warning.
+  - Registry: `check_requirements`' description says 2+ should-address misses fail (only while on).
+    The agent's Goal line is unchanged.
+  - `letter_lab.py loop-report`: a header line says whether the tier was on (from run.json's switches);
+    each draft lists `should-miss` ids (`_should_ids`, from issues and warnings).
+  - Docs: `cover-letter-agent-explained.md` (bucket table, checker, best draft) and `ARCHITECTURE.md`
+    (checker row, `conclude`, glossary) describe the tier as an experiment, off by default.
+  - **Switch off = today, checked two ways.** (1) A golden script ran in a worktree of 2e0fe58 (the
+    code before the tier) and in the working tree with the switch off, on one fake state: the writer
+    context, writer rules, checker prompt, reviser task block and every tool description were
+    byte-identical. (2) Those outputs are pinned in `tests/test_should_address.py` (the context as a
+    literal, the rest as sha256).
+  - New tests (`tests/test_should_address.py`, 42): the tier on/off, `may_use`, `must_cover` /
+    `do_not_claim` / eligibility the same on and off, `grading_panel._flags` pinned on a fake key, an
+    unknown value raising, the two counts, `best_draft`'s order, the goldens, the writer block and
+    rule, the reviser's task block, the registry text, the checker with 0 / 1 / 2 should misses (pass,
+    warning, fail) and with a must + should miss, the prefixes against `_UNCOVERED_RE`, letter_lab's
+    `_should_ids`, and **both engines end to end on the stub LLM**: switch off (clean on draft 1),
+    on with 1 miss (clean, warning), on with 2 misses (revises to the draft cap, flagged), and every
+    E1 / E8 / E3 switch away from its default at once. No existing test changed. Full suite **2555
+    passed** (2513 + 42); `js_globals.py --check` OK.

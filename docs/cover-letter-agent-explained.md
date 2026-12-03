@@ -353,6 +353,7 @@ different things:
 | Bucket | Contains | Effect |
 |---|---|---|
 | **MUST ADDRESS** | headline items, and essential mentions, that the profile supports (fully or partly) with more than a skills listing | `check_requirements` **blocks** if one is missing |
+| **SHOULD ADDRESS** (experiment E3, off by default) | important mentions the profile supports (fully or partly) with more than a skills listing; exists only while `LETTER_SHOULD_ADDRESS=1` | `check_requirements` **blocks** when 2 or more are missing; exactly 1 is a warning |
 | **MAY USE** | other supported/partial mentions and implied items, and anything backed only by a skills listing | use if it fits; never required |
 | **DO NOT CLAIM** | gaps and anything the user chose to leave out | not mentioned, not written around |
 | **NEVER IN THE LETTER** | eligibility items | shown to you on the job card instead |
@@ -360,6 +361,10 @@ different things:
 A subtle rule worth remembering: a must-have backed **only by a skills listing** is *demoted* from must-cover
 to may-use (`listing_only`). Requiring it produced "I have not ..." sentences and overclaims in 7 of 15
 eval letters, so the rule moved into code.
+
+The SHOULD ADDRESS tier is an experiment (docs/missed-req-optimise-plan.md, E3): the judge charges every
+important mention it can't find, and MAY USE rows were most of the judge's missed rows. With the switch
+off the tier is empty and the writer, reviser, checker and agent see exactly what they saw before it.
 
 The output schema forces `{letter, claims:[{quote, source}]}`. Each claim quotes the letter's exact words
 and names one pointer.
@@ -410,6 +415,8 @@ It checks the MUST ADDRESS list (and reports on MAY USE) by id. For each item th
 the words in the letter** that address it, and **code verifies the quote is really in the letter**
 (80% word overlap), so "addressed" can't rest on a sentence the checker imagined. PARTIAL items count as
 addressed when the letter frames them as honest related experience. A missing must-cover item **blocks**.
+With the SHOULD ADDRESS tier on, its rows are checked in the same call; their misses read "R5 should be
+addressed: ..." (not "not addressed", so they never count as must-cover misses), and 2 or more block.
 
 ## 3.7 `style_lint`: the free check
 
@@ -554,7 +561,8 @@ what's missing, so it can recover.
 | Account guard | `client.py` | Daily $5 and total $200 caps. Mid/strong calls are blocked at the cap; small is never blocked. |
 
 **How a run ends (`outcome.conclude`).** Both engines end the same way: pick the *best draft*, rank by
-(1) passed `check_claims`, (2) fewest missing must-covers, (3) passed `style_lint`, (4) later draft. Then
+(1) passed `check_claims`, (2) fewest missing must-covers, (3) fewest missing should-address items
+(only with that tier on), (4) passed `style_lint`, (5) later draft. Then
 `clean` is true only if all three checks passed on it. Anything else comes back with `open_issues`. A run
 that claims "done" without a clean draft is converted to `failed`, a safety net for the code
 disagreeing with itself.

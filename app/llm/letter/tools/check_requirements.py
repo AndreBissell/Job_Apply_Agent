@@ -15,6 +15,10 @@ LETTER_CHECK_VARIANT picks the test (``control``, today's; ``strict``, closer to
 judge's) and LETTER_CHECK_TIER the model tier (``small`` by default). The answer has
 one shape in both: ``missing`` (what a row lacks) is optional, ``strict`` asks for it
 and ``control`` keeps today's prompt; when set, the issue line carries it to the reviser.
+
+The SHOULD ADDRESS tier (E3, LETTER_SHOULD_ADDRESS=1, ``guardrails.should_address``) is
+checked in the same call. Its misses use their own prefix ("{id} should be addressed: ...")
+so they are never counted as must-cover misses: 2 or more block, exactly 1 is a warning.
 """
 
 from __future__ import annotations
@@ -131,6 +135,17 @@ def issue_line(r, item: "Coverage | None") -> str:
     return line + (f" (missing: {missing})" if missing else "")
 
 
+def should_line(r, item: "Coverage | None") -> str:
+    """One should-address miss. Its prefix must not match the must-cover one (guardrails.SHOULD_ISSUE_RE)."""
+    line = f"{r.id} should be addressed: {r.text!r}"
+    missing = (item.missing or "").strip() if item is not None else ""
+    return line + (f" (missing: {missing})" if missing else "")
+
+
+# Should-address misses that fail the check (fewer are a warning): docs/missed-req-optimise-plan.md D1.
+SHOULD_BLOCK_AT = 2
+
+
 _WORD_RE = re.compile(r"[a-z0-9]+")
 
 
@@ -159,13 +174,16 @@ def check_requirements(state: LetterState, ctx: ToolContext, tier: str | None = 
     draft = state.latest_draft
     if draft is None:
         raise ToolError("check_requirements needs a draft; call generate_letter first")
+    tiered = guardrails.should_address_on()
     required = guardrails.must_cover(state)
+    should = guardrails.should_address(state)
     optional = guardrails.may_use(state)
-    to_check = required + optional
+    to_check = required + should + optional
+    extra = {"should_address": len(should), "should_uncovered": []} if tiered else {}
     if not to_check:
         state.record_check("requirements", Check(passed=True))
         return {"draft": draft.version, "passed": True, "must_cover": 0, "uncovered": [], "optional_covered": [],
-                "variant": variant, "tier": tier}
+                **extra, "variant": variant, "tier": tier}
 
     user = (
         "REQUIREMENTS\n"
@@ -185,12 +203,22 @@ def check_requirements(state: LetterState, ctx: ToolContext, tier: str | None = 
 
     uncovered = [r for r in required if r.id not in found]
     issues = [issue_line(r, answered.get(r.id)) for r in uncovered]
-    state.record_check("requirements", Check(passed=not issues, issues=issues))
+    should_missed = [r for r in should if r.id not in found]
+    should_lines = [should_line(r, answered.get(r.id)) for r in should_missed]
+    warnings: list[str] = []
+    if len(should_lines) >= SHOULD_BLOCK_AT:
+        issues += should_lines
+    else:
+        warnings += should_lines
+    if tiered:
+        extra["should_uncovered"] = [r.id for r in should_missed]
+    state.record_check("requirements", Check(passed=not issues, issues=issues, warnings=warnings))
     return {
         "draft": draft.version,
         "passed": not issues,
         "must_cover": len(required),
         "uncovered": [r.id for r in uncovered],
+        **extra,
         "optional_covered": [r.id for r in optional if r.id in found],
         "unverified_quotes": [
             c.id for c in report.items if c.addressed and not quote_in_letter(c.quote, draft.text)

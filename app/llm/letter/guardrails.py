@@ -13,8 +13,13 @@ requirement. The writer, the reviser and ``check_requirements`` all read it, so
     must_cover     headline items, and essential mentions, the profile supports
                    (fully or partly) with more than a skill listing.
                    check_requirements BLOCKS if one is missing
+    should_address important mentions the profile supports, fully or partly, with
+                   more than a skill listing (docs/missed-req-optimise-plan.md, E3).
+                   OFF unless LETTER_SHOULD_ADDRESS=1, and then empty. When on:
+                   2 or more missing BLOCK, exactly 1 is a warning
     may_use        other supported/partial mentions and implied items, and anything
                    backed only by listed skills: use if they fit, never required
+                   (should_address rows are not repeated here)
     do_not_claim   gaps and anything the user chose to leave out: not mentioned,
                    not written around
     eligibility    not_for_letter items: never in the letter (a job-card note)
@@ -22,9 +27,17 @@ requirement. The writer, the reviser and ``check_requirements`` all read it, so
 
 from __future__ import annotations
 
+import re
+
+from app.llm.letter import switches
 from app.llm.letter.state import REQUIRED_CHECKS, Draft, LetterState, Requirement
 
 _COVERED = ("supported", "partial")
+SHOULD_SWITCH = "LETTER_SHOULD_ADDRESS"
+# check_requirements' issue prefixes: "{id} not addressed: ..." for a must-cover miss
+# (scripts/letter_lab.py's _UNCOVERED_RE reads it too), "{id} should be addressed: ..." for a
+# should-address miss. The two never match each other's pattern.
+SHOULD_ISSUE_RE = re.compile(r"^\S+ should be addressed: ")
 
 
 def _left_out(r: Requirement) -> bool:
@@ -52,8 +65,31 @@ def must_cover(state: LetterState) -> list[Requirement]:
     ]
 
 
-def may_use(state: LetterState) -> list[Requirement]:
+def should_address_on() -> bool:
+    """LETTER_SHOULD_ADDRESS is 1. An unknown value raises (switches.SwitchError)."""
+    return switches.value(SHOULD_SWITCH) == "1"
+
+
+def should_address(state: LetterState) -> list[Requirement]:
+    """The SHOULD ADDRESS tier (E3): important mentions the profile backs, fully or partly,
+    with more than a skill listing, that aren't must-cover. Empty while the switch is off,
+    so every caller then behaves exactly as before the tier existed."""
+    if not should_address_on():
+        return []
     required = {r.id for r in must_cover(state)}
+    return [
+        r for r in state.requirements
+        if r.status in _COVERED
+        and not _left_out(r)
+        and not listing_only(r)
+        and r.letter_role == "mention"
+        and r.importance == "important"
+        and r.id not in required
+    ]
+
+
+def may_use(state: LetterState) -> list[Requirement]:
+    required = {r.id for r in must_cover(state)} | {r.id for r in should_address(state)}
     return [
         r for r in state.requirements
         if r.status in _COVERED
@@ -217,11 +253,23 @@ def _passed(draft: Draft, name: str) -> bool:
 
 def uncovered_count(state: LetterState, draft: Draft) -> int:
     """How many must-cover items the draft misses, per its check_requirements result
-    (one issue per missing item). Unchecked counts as worse than missing them all."""
+    (one issue per missing item; should-address lines are not counted). Unchecked counts
+    as worse than missing them all."""
     check = draft.checks.get("requirements")
     if check is None:
         return len(must_cover(state)) + 1
-    return 0 if check.passed else len(check.issues)
+    return 0 if check.passed else sum(1 for i in check.issues if not SHOULD_ISSUE_RE.match(i))
+
+
+def should_uncovered_count(state: LetterState, draft: Draft) -> int:
+    """How many should-address items the draft misses: the blocking lines (2 or more) or the
+    one warning. Unchecked counts as worse than missing them all; 0 with the switch off."""
+    if not should_address_on():
+        return 0
+    check = draft.checks.get("requirements")
+    if check is None:
+        return len(should_address(state)) + 1
+    return sum(1 for i in [*check.issues, *check.warnings] if SHOULD_ISSUE_RE.match(i))
 
 
 def is_clean(draft: Draft) -> bool:
@@ -231,15 +279,17 @@ def is_clean(draft: Draft) -> bool:
 
 def best_draft(state: LetterState) -> Draft | None:
     """The draft to return when a run stops (plan §5.7), ranked by: passed
-    check_claims, then fewest missing must-cover items, then passed style_lint,
-    then the later draft. A run that finished cleanly returns its latest draft,
+    check_claims, then fewest missing must-cover items, then fewest missing
+    should-address items (always equal while that switch is off), then passed
+    style_lint, then the later draft. A run that finished cleanly returns its latest draft,
     because a clean draft always outranks one that failed something.
     """
     if not state.drafts:
         return None
     return max(
         state.drafts,
-        key=lambda d: (_passed(d, "claims"), -uncovered_count(state, d), _passed(d, "style"), d.version),
+        key=lambda d: (_passed(d, "claims"), -uncovered_count(state, d), -should_uncovered_count(state, d),
+                       _passed(d, "style"), d.version),
     )
 
 

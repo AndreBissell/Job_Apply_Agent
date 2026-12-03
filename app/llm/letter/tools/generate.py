@@ -5,8 +5,8 @@ evidence ``match_profile`` mapped per requirement, the style guide and the user'
 voice. It returns the letter **and** a list of the factual claims it made, each with
 the evidence pointer it rests on, so ``check_claims`` can verify them.
 
-The letter plan (what must be covered, what may be used, what must not be claimed)
-comes from ``guardrails``, the same definitions ``check_requirements`` checks
+The letter plan (what must be covered, what should be, what may be used, what must
+not be claimed) comes from ``guardrails``, the same definitions ``check_requirements`` checks
 against. ``revise_letter`` reuses this module's system prompt and context block
 unchanged and only swaps the final task, so in one run the revision hits Gemini's
 implicit prefix cache (plan §4 item 9: identical blocks first).
@@ -157,6 +157,25 @@ two different places, list them as two entries. Do not list pure statements of \
 interest or motivation ("I am keen to...") or statements about the employer; but when \
 a sentence of interest also says what the candidate did or knows, list that part."""
 
+# E3 (docs/missed-req-optimise-plan.md): added to the rules only while LETTER_SHOULD_ADDRESS=1,
+# so with the switch off the system prompt (and its cache prefix) is exactly today's.
+_SHOULD_RULE = """\
+SHOULD ADDRESS requirements are expected too. Name each in the ad's words or a close \
+paraphrase a hiring manager would recognise, with its evidence, in a clause or a short \
+sentence inside the paragraph whose theme it shares; group those that share a theme. \
+PARTIAL ones name the ad's ask and frame the related experience honestly. Make room by \
+tightening elsewhere; never drop a MUST ADDRESS requirement for one."""
+_SHOULD_ANCHOR = "USE items only where they fit naturally."
+assert _WRITER_RULES.count(_SHOULD_ANCHOR) == 1
+
+
+def writer_rules() -> str:
+    """The writer's rules, with the SHOULD ADDRESS rule after the MUST/MAY paragraph when the tier is on."""
+    if not guardrails.should_address_on():
+        return _WRITER_RULES
+    return _WRITER_RULES.replace(_SHOULD_ANCHOR, _SHOULD_ANCHOR + "\n\n" + _SHOULD_RULE)
+
+
 _NO_COPY = (
     "Do not reuse whole sentences or distinctive phrases from the voice reference; "
     "write new sentences in its style."
@@ -165,7 +184,7 @@ _NO_COPY = (
 
 def writer_system_prompt(ctx: ToolContext) -> str:
     """Identical for every writer call in a run (and across runs for one user)."""
-    parts = [_WRITER_RULES, style_guide_prompt(), voice_prompt(ctx.profile)]
+    parts = [writer_rules(), style_guide_prompt(), voice_prompt(ctx.profile)]
     if parts[-1]:
         parts.append(_NO_COPY)
     return "\n\n".join(p for p in parts if p)
@@ -226,6 +245,11 @@ def writer_context(state: LetterState, ctx: ToolContext) -> str:
         out += _req_line(ctx, r, with_evidence=True)
     if not guardrails.must_cover(state):
         out.append("- (none: lead with the strongest evidence below)")
+    should = guardrails.should_address(state)
+    if should:
+        out.append("SHOULD ADDRESS (with this evidence):")
+        for r in should:
+            out += _req_line(ctx, r, with_evidence=True)
     may = guardrails.may_use(state)
     if may:
         out.append("MAY USE if it fits naturally:")

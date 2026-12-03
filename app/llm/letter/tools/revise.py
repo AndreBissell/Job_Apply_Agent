@@ -35,6 +35,21 @@ _HOW_TO_FIX = {
     "requirements": "a must-address requirement the letter misses: add it, using only its evidence from the LETTER PLAN",
     "style": "a style rule broken: fix it without changing what the letter claims",
 }
+# E3, only while LETTER_SHOULD_ADDRESS=1 (so the control's task block is unchanged).
+_SHOULD_FIX = (
+    "a MUST ADDRESS or SHOULD ADDRESS requirement the letter misses (\"should be addressed\" lines are "
+    "SHOULD ADDRESS): add it, using only its evidence from the LETTER PLAN, as a clause in the paragraph "
+    "whose theme it shares where you can"
+)
+
+
+def _how_to_fix(name: str) -> str:
+    text = _HOW_TO_FIX[name]
+    if not guardrails.should_address_on():
+        return text
+    if name == "requirements":
+        return _SHOULD_FIX
+    return text.replace("addresses a MUST ADDRESS requirement", "addresses a MUST ADDRESS or SHOULD ADDRESS requirement")
 
 
 def changed_pct(before: str, after: str) -> int:
@@ -52,7 +67,7 @@ def _task_block(state: LetterState) -> str:
         if check is None:
             continue
         if not check.passed:
-            blocking.append(f"[{name}: {_HOW_TO_FIX[name]}]")
+            blocking.append(f"[{name}: {_how_to_fix(name)}]")
             blocking += [f"- {i}" for i in check.issues]
         optional += [f"- ({name}) {w}" for w in check.warnings]
 
@@ -65,9 +80,10 @@ def _task_block(state: LetterState) -> str:
     ]
     if optional:
         lines += ["", "FIX ONLY IF IT IS EASY AND CHANGES NOTHING ELSE:", *optional]
+    kept = "MUST ADDRESS or SHOULD ADDRESS" if guardrails.should_address_on() else "MUST ADDRESS"
     lines += [
         "",
-        "While fixing these, do not break what already works: every MUST ADDRESS requirement "
+        f"While fixing these, do not break what already works: every {kept} requirement "
         "in the LETTER PLAN must still be addressed afterwards, and the letter must stay about "
         f"the same length (it is {word_count(draft.text)} words; the limit is {MAX_WORDS}). If "
         "you add something, make room by tightening another sentence. Keep each paragraph's "
