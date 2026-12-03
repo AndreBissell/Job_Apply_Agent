@@ -1,0 +1,3438 @@
+{
+  "label": "e8-strict-small-2",
+  "variant": "strict",
+  "tier": "small",
+  "runs": [
+    "dev-agent-v1",
+    "dev-agent-think-med-g4a",
+    "dev-agent-think-med-g4b",
+    "dev-agent-think-med-g4ra",
+    "dev-agent-think-med-g4rb"
+  ],
+  "judges": [
+    "rep-1",
+    "rep-2",
+    "rep-3",
+    "key2-rep-1",
+    "key2-rep-2",
+    "key2-rep-3",
+    "think-med-g4a-1",
+    "think-med-g4b-1",
+    "think-med-g4ra-1",
+    "think-med-g4rb-1"
+  ],
+  "settings": {
+    "models": {
+      "small": "gemini-3.1-flash-lite",
+      "mid": "gemini-3.8-flash",
+      "strong": "gemini-3.1-pro-preview"
+    },
+    "thinking": {
+      "small": "low",
+      "mid": "medium",
+      "strong": "high"
+    },
+    "switches": {
+      "LETTER_MATCH_VARIANT": "control",
+      "LETTER_CHECK_VARIANT": "strict",
+      "LETTER_CHECK_TIER": "small",
+      "LETTER_SHOULD_ADDRESS": "0"
+    },
+    "commit": "cf4ec0b-dirty"
+  },
+  "created_at": "2026-12-03T21:25:12",
+  "letters_n": 51,
+  "cost_usd": 0.052764,
+  "failed": [],
+  "stale": [
+    [
+      "rep-1",
+      "dev-agent-v1/seek-95205206"
+    ],
+    [
+      "rep-1",
+      "dev-agent-v1/seek-95110025"
+    ],
+    [
+      "rep-1",
+      "dev-agent-v1/seek-95256463"
+    ],
+    [
+      "rep-1",
+      "dev-agent-v1/seek-95085104"
+    ],
+    [
+      "rep-1",
+      "dev-agent-v1/seek-95140202"
+    ],
+    [
+      "rep-1",
+      "dev-agent-v1/seek-95219353"
+    ],
+    [
+      "rep-2",
+      "dev-agent-v1/seek-95205206"
+    ],
+    [
+      "rep-2",
+      "dev-agent-v1/seek-95110025"
+    ],
+    [
+      "rep-2",
+      "dev-agent-v1/seek-95256463"
+    ],
+    [
+      "rep-2",
+      "dev-agent-v1/seek-95085104"
+    ],
+    [
+      "rep-2",
+      "dev-agent-v1/seek-95140202"
+    ],
+    [
+      "rep-2",
+      "dev-agent-v1/seek-95219353"
+    ],
+    [
+      "rep-3",
+      "dev-agent-v1/seek-95205206"
+    ],
+    [
+      "rep-3",
+      "dev-agent-v1/seek-95110025"
+    ],
+    [
+      "rep-3",
+      "dev-agent-v1/seek-95256463"
+    ],
+    [
+      "rep-3",
+      "dev-agent-v1/seek-95085104"
+    ],
+    [
+      "rep-3",
+      "dev-agent-v1/seek-95140202"
+    ],
+    [
+      "rep-3",
+      "dev-agent-v1/seek-95219353"
+    ]
+  ],
+  "no_current": [],
+  "totals": {
+    "supported": {
+      "rows": 168,
+      "judge_Y": 145,
+      "split": 4,
+      "false_pass": 5,
+      "false_fail": 12,
+      "agree": 147
+    },
+    "partial": {
+      "rows": 156,
+      "judge_Y": 125,
+      "split": 3,
+      "false_pass": 5,
+      "false_fail": 28,
+      "agree": 120
+    },
+    "listing-only": {
+      "rows": 12,
+      "judge_Y": 9,
+      "split": 0,
+      "false_pass": 0,
+      "false_fail": 1,
+      "agree": 11
+    },
+    "all": {
+      "rows": 336,
+      "judge_Y": 279,
+      "split": 7,
+      "false_pass": 10,
+      "false_fail": 41,
+      "agree": 278
+    }
+  },
+  "owner_totals": {
+    "supported": {
+      "rows": 37,
+      "judge_Y": 34,
+      "split": 0,
+      "false_pass": 3,
+      "false_fail": 3,
+      "agree": 31
+    },
+    "partial": {
+      "rows": 35,
+      "judge_Y": 28,
+      "split": 0,
+      "false_pass": 0,
+      "false_fail": 9,
+      "agree": 26
+    },
+    "listing-only": {
+      "rows": 2,
+      "judge_Y": 2,
+      "split": 0,
+      "false_pass": 0,
+      "false_fail": 1,
+      "agree": 1
+    },
+    "all": {
+      "rows": 74,
+      "judge_Y": 64,
+      "split": 0,
+      "false_pass": 3,
+      "false_fail": 13,
+      "agree": 58
+    }
+  },
+  "owner_letters": 11,
+  "checker": {
+    "dev-agent-think-med-g4a/seek-94890841": {
+      "R1": "N",
+      "R3": "Y",
+      "R5": "Y",
+      "R6": "N",
+      "R8": "Y",
+      "R9": "N",
+      "R10": "Y",
+      "R11": "N",
+      "R12": "Y",
+      "R13": "Y"
+    },
+    "dev-agent-think-med-g4a/seek-94932262": {
+      "R1b": "Y",
+      "R2": "Y",
+      "R3": "Y",
+      "R4": "Y",
+      "R5": "Y",
+      "R6": "Y",
+      "R7": "Y",
+      "R8": "N",
+      "R9": "N"
+    },
+    "dev-agent-think-med-g4a/seek-95085104": {
+      "R1": "Y",
+      "R2": "Y",
+      "R3": "Y",
+      "R4": "Y",
+      "R5": "Y",
+      "R6": "N",
+      "R7": "N",
+      "R9": "Y",
+      "R10": "Y",
+      "R12": "Y"
+    },
+    "dev-agent-think-med-g4a/seek-95110025": {
+      "R1": "Y",
+      "R2": "N",
+      "R3": "N",
+      "R4": "Y",
+      "R5": "N",
+      "R6": "Y",
+      "R8": "N"
+    },
+    "dev-agent-think-med-g4a/seek-95205206": {
+      "R1": "Y",
+      "R3": "Y",
+      "R4": "Y",
+      "R6": "Y"
+    },
+    "dev-agent-think-med-g4a/seek-95219353": {
+      "R2": "Y",
+      "R4": "Y",
+      "R5": "Y",
+      "R6": "Y",
+      "R11": "Y"
+    },
+    "dev-agent-think-med-g4a/seek-95220494": {
+      "R3": "Y",
+      "R4": "Y",
+      "R6": "Y",
+      "R7": "Y",
+      "R8": "Y",
+      "R11": "Y"
+    },
+    "dev-agent-think-med-g4a/seek-95220951": {
+      "R1": "Y",
+      "R2": "Y",
+      "R3": "Y",
+      "R4": "Y",
+      "R6": "N",
+      "R7": "N",
+      "R8": "N",
+      "R9": "Y",
+      "R10": "N",
+      "R12": "N"
+    },
+    "dev-agent-think-med-g4a/seek-95256463": {
+      "R5": "Y",
+      "R6": "Y",
+      "R7": "N",
+      "R11": "N",
+      "R12": "Y"
+    },
+    "dev-agent-think-med-g4b/seek-94904560": {
+      "R1": "Y",
+      "R2": "Y",
+      "R4": "Y",
+      "R5": "Y",
+      "R6": "Y"
+    },
+    "dev-agent-think-med-g4b/seek-95084704": {
+      "R1": "Y",
+      "R2": "N",
+      "R3": "N",
+      "R4": "N",
+      "R5": "N",
+      "R6": "N",
+      "R8": "N"
+    },
+    "dev-agent-think-med-g4b/seek-95100426": {
+      "R1": "Y",
+      "R2": "Y",
+      "R3": "Y",
+      "R4": "N",
+      "R5": "N",
+      "R9": "Y",
+      "R10": "Y"
+    },
+    "dev-agent-think-med-g4b/seek-95140202": {
+      "R1": "Y",
+      "R2": "Y",
+      "R3": "Y",
+      "R5": "Y",
+      "R6": "Y",
+      "R7": "N",
+      "R8": "N"
+    },
+    "dev-agent-think-med-g4b/seek-95158567": {
+      "R1": "Y",
+      "R2": "Y",
+      "R3": "Y",
+      "R4": "Y",
+      "R5": "Y",
+      "R11": "N"
+    },
+    "dev-agent-think-med-g4b/seek-95191929": {},
+    "dev-agent-think-med-g4b/seek-95260505": {
+      "R1": "Y",
+      "R2": "Y",
+      "R3": "N",
+      "R4": "Y",
+      "R5": "Y",
+      "R6": "N",
+      "R7": "Y"
+    },
+    "dev-agent-think-med-g4b/seek-95364016": {
+      "R1": "N",
+      "R2": "Y",
+      "R3": "Y",
+      "R4": "Y",
+      "R5": "Y",
+      "R6": "Y",
+      "R7": "Y"
+    },
+    "dev-agent-think-med-g4ra/seek-94890841": {
+      "R1": "Y",
+      "R3": "Y",
+      "R5": "Y",
+      "R6": "Y",
+      "R8": "Y",
+      "R9": "N",
+      "R10": "N",
+      "R11": "N",
+      "R12": "Y",
+      "R13": "Y"
+    },
+    "dev-agent-think-med-g4ra/seek-94932262": {
+      "R1b": "Y",
+      "R2": "Y",
+      "R3": "Y",
+      "R4": "Y",
+      "R5": "Y",
+      "R6": "Y",
+      "R7": "Y",
+      "R8": "N",
+      "R9": "N"
+    },
+    "dev-agent-think-med-g4ra/seek-95085104": {
+      "R1": "Y",
+      "R2": "N",
+      "R3": "Y",
+      "R4": "Y",
+      "R5": "Y",
+      "R6": "N",
+      "R7": "Y",
+      "R9": "Y",
+      "R10": "N",
+      "R12": "Y"
+    },
+    "dev-agent-think-med-g4ra/seek-95110025": {
+      "R1": "Y",
+      "R2": "Y",
+      "R3": "Y",
+      "R4": "Y",
+      "R5": "N",
+      "R6": "Y",
+      "R8": "N"
+    },
+    "dev-agent-think-med-g4ra/seek-95205206": {
+      "R1": "Y",
+      "R3": "Y",
+      "R4": "Y",
+      "R6": "Y"
+    },
+    "dev-agent-think-med-g4ra/seek-95219353": {
+      "R2": "Y",
+      "R4": "Y",
+      "R5": "Y",
+      "R6": "Y",
+      "R11": "Y"
+    },
+    "dev-agent-think-med-g4ra/seek-95220494": {
+      "R3": "N",
+      "R4": "Y",
+      "R6": "N",
+      "R7": "N",
+      "R8": "N",
+      "R11": "Y"
+    },
+    "dev-agent-think-med-g4ra/seek-95220951": {
+      "R1": "N",
+      "R2": "Y",
+      "R3": "N",
+      "R4": "Y",
+      "R6": "N",
+      "R7": "N",
+      "R8": "N",
+      "R9": "Y",
+      "R10": "N",
+      "R12": "N"
+    },
+    "dev-agent-think-med-g4ra/seek-95256463": {
+      "R5": "Y",
+      "R6": "Y",
+      "R7": "Y",
+      "R11": "Y",
+      "R12": "Y"
+    },
+    "dev-agent-think-med-g4rb/seek-94904560": {
+      "R1": "Y",
+      "R2": "Y",
+      "R4": "Y",
+      "R5": "Y",
+      "R6": "Y"
+    },
+    "dev-agent-think-med-g4rb/seek-95084704": {
+      "R1": "Y",
+      "R2": "N",
+      "R3": "N",
+      "R4": "Y",
+      "R5": "Y",
+      "R6": "Y",
+      "R8": "N"
+    },
+    "dev-agent-think-med-g4rb/seek-95100426": {
+      "R1": "Y",
+      "R2": "Y",
+      "R3": "Y",
+      "R4": "Y",
+      "R5": "Y",
+      "R9": "Y",
+      "R10": "Y"
+    },
+    "dev-agent-think-med-g4rb/seek-95140202": {
+      "R1": "Y",
+      "R2": "Y",
+      "R3": "Y",
+      "R5": "Y",
+      "R6": "Y",
+      "R7": "Y",
+      "R8": "Y"
+    },
+    "dev-agent-think-med-g4rb/seek-95158567": {
+      "R1": "Y",
+      "R2": "Y",
+      "R3": "Y",
+      "R4": "Y",
+      "R5": "Y",
+      "R11": "N"
+    },
+    "dev-agent-think-med-g4rb/seek-95191929": {},
+    "dev-agent-think-med-g4rb/seek-95260505": {
+      "R1": "Y",
+      "R2": "Y",
+      "R3": "Y",
+      "R4": "Y",
+      "R5": "Y",
+      "R6": "Y",
+      "R7": "Y"
+    },
+    "dev-agent-think-med-g4rb/seek-95364016": {
+      "R1": "Y",
+      "R2": "N",
+      "R3": "N",
+      "R4": "Y",
+      "R5": "Y",
+      "R6": "Y",
+      "R7": "Y"
+    },
+    "dev-agent-v1/seek-94890841": {
+      "R1": "Y",
+      "R3": "Y",
+      "R5": "Y",
+      "R6": "Y",
+      "R8": "Y",
+      "R9": "Y",
+      "R10": "N",
+      "R11": "N",
+      "R12": "Y",
+      "R13": "Y"
+    },
+    "dev-agent-v1/seek-94904560": {
+      "R1": "Y",
+      "R2": "Y",
+      "R4": "Y",
+      "R5": "Y",
+      "R6": "Y"
+    },
+    "dev-agent-v1/seek-94932262": {
+      "R1b": "Y",
+      "R2": "Y",
+      "R3": "Y",
+      "R4": "Y",
+      "R5": "Y",
+      "R6": "Y",
+      "R7": "Y",
+      "R8": "N",
+      "R9": "N"
+    },
+    "dev-agent-v1/seek-95084704": {
+      "R1": "Y",
+      "R2": "N",
+      "R3": "N",
+      "R4": "N",
+      "R5": "N",
+      "R6": "Y",
+      "R8": "N"
+    },
+    "dev-agent-v1/seek-95085104": {
+      "R1": "Y",
+      "R2": "Y",
+      "R3": "Y",
+      "R4": "Y",
+      "R5": "Y",
+      "R6": "N",
+      "R7": "Y",
+      "R9": "Y",
+      "R10": "Y",
+      "R12": "Y"
+    },
+    "dev-agent-v1/seek-95100426": {
+      "R1": "N",
+      "R2": "Y",
+      "R3": "Y",
+      "R4": "N",
+      "R5": "N",
+      "R9": "Y",
+      "R10": "Y"
+    },
+    "dev-agent-v1/seek-95110025": {
+      "R1": "Y",
+      "R2": "N",
+      "R3": "Y",
+      "R4": "Y",
+      "R5": "N",
+      "R6": "N",
+      "R8": "Y"
+    },
+    "dev-agent-v1/seek-95140202": {
+      "R1": "Y",
+      "R2": "Y",
+      "R3": "Y",
+      "R5": "Y",
+      "R6": "Y",
+      "R7": "Y",
+      "R8": "Y"
+    },
+    "dev-agent-v1/seek-95158567": {
+      "R1": "N",
+      "R2": "Y",
+      "R3": "N",
+      "R4": "Y",
+      "R5": "Y",
+      "R11": "Y"
+    },
+    "dev-agent-v1/seek-95191929": {},
+    "dev-agent-v1/seek-95205206": {
+      "R1": "Y",
+      "R3": "Y",
+      "R4": "Y",
+      "R6": "Y"
+    },
+    "dev-agent-v1/seek-95219353": {
+      "R2": "Y",
+      "R4": "Y",
+      "R5": "Y",
+      "R6": "Y",
+      "R11": "N"
+    },
+    "dev-agent-v1/seek-95220494": {
+      "R3": "Y",
+      "R4": "Y",
+      "R6": "Y",
+      "R7": "Y",
+      "R8": "Y",
+      "R11": "Y"
+    },
+    "dev-agent-v1/seek-95220951": {
+      "R1": "N",
+      "R2": "Y",
+      "R3": "N",
+      "R4": "Y",
+      "R6": "N",
+      "R7": "N",
+      "R8": "N",
+      "R9": "N",
+      "R10": "Y",
+      "R12": "Y"
+    },
+    "dev-agent-v1/seek-95256463": {
+      "R5": "Y",
+      "R6": "Y",
+      "R7": "Y",
+      "R11": "Y",
+      "R12": "Y"
+    },
+    "dev-agent-v1/seek-95260505": {
+      "R1": "Y",
+      "R2": "Y",
+      "R3": "Y",
+      "R4": "Y",
+      "R5": "Y",
+      "R6": "Y",
+      "R7": "Y"
+    },
+    "dev-agent-v1/seek-95364016": {
+      "R1": "Y",
+      "R2": "Y",
+      "R3": "Y",
+      "R4": "Y",
+      "R5": "Y",
+      "R6": "Y",
+      "R7": "Y"
+    }
+  },
+  "letters": {
+    "dev-agent-think-med-g4a/seek-94890841": {
+      "cats": {
+        "R1": "supported",
+        "R3": "partial",
+        "R5": "supported",
+        "R6": "listing-only",
+        "R8": "partial",
+        "R9": "partial",
+        "R10": "partial",
+        "R11": "partial",
+        "R12": "supported",
+        "R13": "supported"
+      },
+      "truth": {
+        "R1": "Y",
+        "R3": "Y",
+        "R5": "Y",
+        "R6": "N",
+        "R8": "Y",
+        "R9": "N",
+        "R10": "N",
+        "R11": "N",
+        "R12": "Y",
+        "R13": "Y"
+      },
+      "counts": {
+        "supported": {
+          "rows": 4,
+          "judge_Y": 4,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 1,
+          "agree": 3
+        },
+        "partial": {
+          "rows": 5,
+          "judge_Y": 2,
+          "split": 0,
+          "false_pass": 1,
+          "false_fail": 0,
+          "agree": 4
+        },
+        "listing-only": {
+          "rows": 1,
+          "judge_Y": 0,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 1
+        },
+        "all": {
+          "rows": 10,
+          "judge_Y": 6,
+          "split": 0,
+          "false_pass": 1,
+          "false_fail": 1,
+          "agree": 8
+        }
+      },
+      "votes": 2,
+      "cost_usd": 0.001302
+    },
+    "dev-agent-think-med-g4a/seek-94932262": {
+      "cats": {
+        "R1b": "supported",
+        "R2": "supported",
+        "R3": "partial",
+        "R4": "supported",
+        "R5": "partial",
+        "R6": "supported",
+        "R7": "supported",
+        "R8": "partial",
+        "R9": "supported"
+      },
+      "truth": {
+        "R1b": "Y",
+        "R2": "Y",
+        "R3": "Y",
+        "R4": "Y",
+        "R5": "N",
+        "R6": "Y",
+        "R7": "Y",
+        "R8": "N",
+        "R9": "Y"
+      },
+      "counts": {
+        "supported": {
+          "rows": 6,
+          "judge_Y": 6,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 1,
+          "agree": 5
+        },
+        "partial": {
+          "rows": 3,
+          "judge_Y": 1,
+          "split": 0,
+          "false_pass": 1,
+          "false_fail": 0,
+          "agree": 2
+        },
+        "listing-only": {
+          "rows": 0,
+          "judge_Y": 0,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 0
+        },
+        "all": {
+          "rows": 9,
+          "judge_Y": 7,
+          "split": 0,
+          "false_pass": 1,
+          "false_fail": 1,
+          "agree": 7
+        }
+      },
+      "votes": 2,
+      "cost_usd": 0.001394
+    },
+    "dev-agent-think-med-g4a/seek-95085104": {
+      "cats": {
+        "R1": "partial",
+        "R2": "supported",
+        "R3": "listing-only",
+        "R4": "supported",
+        "R5": "supported",
+        "R6": "supported",
+        "R7": "partial",
+        "R9": "partial",
+        "R10": "supported",
+        "R12": "partial"
+      },
+      "truth": {
+        "R1": "Y",
+        "R2": "Y",
+        "R3": "Y",
+        "R4": "Y",
+        "R5": "Y",
+        "R6": "N",
+        "R7": "Y",
+        "R9": "Y",
+        "R10": "Y",
+        "R12": "Y"
+      },
+      "counts": {
+        "supported": {
+          "rows": 5,
+          "judge_Y": 4,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 5
+        },
+        "partial": {
+          "rows": 4,
+          "judge_Y": 4,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 1,
+          "agree": 3
+        },
+        "listing-only": {
+          "rows": 1,
+          "judge_Y": 1,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 1
+        },
+        "all": {
+          "rows": 10,
+          "judge_Y": 9,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 1,
+          "agree": 9
+        }
+      },
+      "votes": 2,
+      "cost_usd": 0.001531
+    },
+    "dev-agent-think-med-g4a/seek-95110025": {
+      "cats": {
+        "R1": "supported",
+        "R2": "partial",
+        "R3": "partial",
+        "R4": "partial",
+        "R5": "supported",
+        "R6": "supported",
+        "R8": "partial"
+      },
+      "truth": {
+        "R1": "Y",
+        "R2": "Y",
+        "R3": "Y",
+        "R4": "split",
+        "R5": "N",
+        "R6": "Y",
+        "R8": "split"
+      },
+      "counts": {
+        "supported": {
+          "rows": 3,
+          "judge_Y": 2,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 3
+        },
+        "partial": {
+          "rows": 4,
+          "judge_Y": 2,
+          "split": 2,
+          "false_pass": 0,
+          "false_fail": 2,
+          "agree": 0
+        },
+        "listing-only": {
+          "rows": 0,
+          "judge_Y": 0,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 0
+        },
+        "all": {
+          "rows": 7,
+          "judge_Y": 4,
+          "split": 2,
+          "false_pass": 0,
+          "false_fail": 2,
+          "agree": 3
+        }
+      },
+      "votes": 2,
+      "cost_usd": 0.001008
+    },
+    "dev-agent-think-med-g4a/seek-95205206": {
+      "cats": {
+        "R1": "supported",
+        "R3": "supported",
+        "R4": "partial",
+        "R6": "partial"
+      },
+      "truth": {
+        "R1": "Y",
+        "R3": "Y",
+        "R4": "Y",
+        "R6": "Y"
+      },
+      "counts": {
+        "supported": {
+          "rows": 2,
+          "judge_Y": 2,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 2
+        },
+        "partial": {
+          "rows": 2,
+          "judge_Y": 2,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 2
+        },
+        "listing-only": {
+          "rows": 0,
+          "judge_Y": 0,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 0
+        },
+        "all": {
+          "rows": 4,
+          "judge_Y": 4,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 4
+        }
+      },
+      "votes": 2,
+      "cost_usd": 0.000852
+    },
+    "dev-agent-think-med-g4a/seek-95219353": {
+      "cats": {
+        "R2": "partial",
+        "R4": "supported",
+        "R5": "supported",
+        "R6": "supported",
+        "R11": "listing-only"
+      },
+      "truth": {
+        "R2": "Y",
+        "R4": "Y",
+        "R5": "Y",
+        "R6": "Y",
+        "R11": "Y"
+      },
+      "counts": {
+        "supported": {
+          "rows": 3,
+          "judge_Y": 3,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 3
+        },
+        "partial": {
+          "rows": 1,
+          "judge_Y": 1,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 1
+        },
+        "listing-only": {
+          "rows": 1,
+          "judge_Y": 1,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 1
+        },
+        "all": {
+          "rows": 5,
+          "judge_Y": 5,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 5
+        }
+      },
+      "votes": 2,
+      "cost_usd": 0.00094
+    },
+    "dev-agent-think-med-g4a/seek-95220494": {
+      "cats": {
+        "R3": "partial",
+        "R4": "partial",
+        "R6": "partial",
+        "R7": "partial",
+        "R8": "partial",
+        "R11": "supported"
+      },
+      "truth": {
+        "R3": "Y",
+        "R4": "Y",
+        "R6": "Y",
+        "R7": "N",
+        "R8": "Y",
+        "R11": "Y"
+      },
+      "counts": {
+        "supported": {
+          "rows": 1,
+          "judge_Y": 1,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 1
+        },
+        "partial": {
+          "rows": 5,
+          "judge_Y": 4,
+          "split": 0,
+          "false_pass": 1,
+          "false_fail": 0,
+          "agree": 4
+        },
+        "listing-only": {
+          "rows": 0,
+          "judge_Y": 0,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 0
+        },
+        "all": {
+          "rows": 6,
+          "judge_Y": 5,
+          "split": 0,
+          "false_pass": 1,
+          "false_fail": 0,
+          "agree": 5
+        }
+      },
+      "votes": 2,
+      "cost_usd": 0.001052
+    },
+    "dev-agent-think-med-g4a/seek-95220951": {
+      "cats": {
+        "R1": "partial",
+        "R2": "partial",
+        "R3": "partial",
+        "R4": "partial",
+        "R6": "partial",
+        "R7": "partial",
+        "R8": "partial",
+        "R9": "supported",
+        "R10": "supported",
+        "R12": "supported"
+      },
+      "truth": {
+        "R1": "Y",
+        "R2": "Y",
+        "R3": "Y",
+        "R4": "Y",
+        "R6": "N",
+        "R7": "N",
+        "R8": "N",
+        "R9": "Y",
+        "R10": "N",
+        "R12": "Y"
+      },
+      "counts": {
+        "supported": {
+          "rows": 3,
+          "judge_Y": 2,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 1,
+          "agree": 2
+        },
+        "partial": {
+          "rows": 7,
+          "judge_Y": 4,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 7
+        },
+        "listing-only": {
+          "rows": 0,
+          "judge_Y": 0,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 0
+        },
+        "all": {
+          "rows": 10,
+          "judge_Y": 6,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 1,
+          "agree": 9
+        }
+      },
+      "votes": 2,
+      "cost_usd": 0.001292
+    },
+    "dev-agent-think-med-g4a/seek-95256463": {
+      "cats": {
+        "R5": "partial",
+        "R6": "partial",
+        "R7": "partial",
+        "R11": "supported",
+        "R12": "supported"
+      },
+      "truth": {
+        "R5": "Y",
+        "R6": "Y",
+        "R7": "Y",
+        "R11": "split",
+        "R12": "Y"
+      },
+      "counts": {
+        "supported": {
+          "rows": 2,
+          "judge_Y": 1,
+          "split": 1,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 1
+        },
+        "partial": {
+          "rows": 3,
+          "judge_Y": 3,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 1,
+          "agree": 2
+        },
+        "listing-only": {
+          "rows": 0,
+          "judge_Y": 0,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 0
+        },
+        "all": {
+          "rows": 5,
+          "judge_Y": 4,
+          "split": 1,
+          "false_pass": 0,
+          "false_fail": 1,
+          "agree": 3
+        }
+      },
+      "votes": 2,
+      "cost_usd": 0.000931
+    },
+    "dev-agent-think-med-g4b/seek-94904560": {
+      "cats": {
+        "R1": "supported",
+        "R2": "partial",
+        "R4": "supported",
+        "R5": "supported",
+        "R6": "partial"
+      },
+      "truth": {
+        "R1": "Y",
+        "R2": "Y",
+        "R4": "Y",
+        "R5": "Y",
+        "R6": "Y"
+      },
+      "counts": {
+        "supported": {
+          "rows": 3,
+          "judge_Y": 3,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 3
+        },
+        "partial": {
+          "rows": 2,
+          "judge_Y": 2,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 2
+        },
+        "listing-only": {
+          "rows": 0,
+          "judge_Y": 0,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 0
+        },
+        "all": {
+          "rows": 5,
+          "judge_Y": 5,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 5
+        }
+      },
+      "votes": 2,
+      "cost_usd": 0.000879
+    },
+    "dev-agent-think-med-g4b/seek-95084704": {
+      "cats": {
+        "R1": "supported",
+        "R2": "partial",
+        "R3": "partial",
+        "R4": "partial",
+        "R5": "partial",
+        "R6": "supported",
+        "R8": "partial"
+      },
+      "truth": {
+        "R1": "Y",
+        "R2": "N",
+        "R3": "Y",
+        "R4": "Y",
+        "R5": "Y",
+        "R6": "N",
+        "R8": "Y"
+      },
+      "counts": {
+        "supported": {
+          "rows": 2,
+          "judge_Y": 1,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 2
+        },
+        "partial": {
+          "rows": 5,
+          "judge_Y": 4,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 4,
+          "agree": 1
+        },
+        "listing-only": {
+          "rows": 0,
+          "judge_Y": 0,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 0
+        },
+        "all": {
+          "rows": 7,
+          "judge_Y": 5,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 4,
+          "agree": 3
+        }
+      },
+      "votes": 2,
+      "cost_usd": 0.001189
+    },
+    "dev-agent-think-med-g4b/seek-95100426": {
+      "cats": {
+        "R1": "partial",
+        "R2": "supported",
+        "R3": "partial",
+        "R4": "listing-only",
+        "R5": "partial",
+        "R9": "supported",
+        "R10": "supported"
+      },
+      "truth": {
+        "R1": "Y",
+        "R2": "Y",
+        "R3": "Y",
+        "R4": "N",
+        "R5": "Y",
+        "R9": "Y",
+        "R10": "Y"
+      },
+      "counts": {
+        "supported": {
+          "rows": 3,
+          "judge_Y": 3,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 3
+        },
+        "partial": {
+          "rows": 3,
+          "judge_Y": 3,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 1,
+          "agree": 2
+        },
+        "listing-only": {
+          "rows": 1,
+          "judge_Y": 0,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 1
+        },
+        "all": {
+          "rows": 7,
+          "judge_Y": 6,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 1,
+          "agree": 6
+        }
+      },
+      "votes": 2,
+      "cost_usd": 0.001064
+    },
+    "dev-agent-think-med-g4b/seek-95140202": {
+      "cats": {
+        "R1": "supported",
+        "R2": "supported",
+        "R3": "partial",
+        "R5": "supported",
+        "R6": "partial",
+        "R7": "partial",
+        "R8": "supported"
+      },
+      "truth": {
+        "R1": "Y",
+        "R2": "N",
+        "R3": "Y",
+        "R5": "Y",
+        "R6": "Y",
+        "R7": "N",
+        "R8": "N"
+      },
+      "counts": {
+        "supported": {
+          "rows": 4,
+          "judge_Y": 2,
+          "split": 0,
+          "false_pass": 1,
+          "false_fail": 0,
+          "agree": 3
+        },
+        "partial": {
+          "rows": 3,
+          "judge_Y": 2,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 3
+        },
+        "listing-only": {
+          "rows": 0,
+          "judge_Y": 0,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 0
+        },
+        "all": {
+          "rows": 7,
+          "judge_Y": 4,
+          "split": 0,
+          "false_pass": 1,
+          "false_fail": 0,
+          "agree": 6
+        }
+      },
+      "votes": 2,
+      "cost_usd": 0.001077
+    },
+    "dev-agent-think-med-g4b/seek-95158567": {
+      "cats": {
+        "R1": "supported",
+        "R2": "partial",
+        "R3": "partial",
+        "R4": "partial",
+        "R5": "supported",
+        "R11": "supported"
+      },
+      "truth": {
+        "R1": "Y",
+        "R2": "Y",
+        "R3": "Y",
+        "R4": "Y",
+        "R5": "Y",
+        "R11": "N"
+      },
+      "counts": {
+        "supported": {
+          "rows": 3,
+          "judge_Y": 2,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 3
+        },
+        "partial": {
+          "rows": 3,
+          "judge_Y": 3,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 3
+        },
+        "listing-only": {
+          "rows": 0,
+          "judge_Y": 0,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 0
+        },
+        "all": {
+          "rows": 6,
+          "judge_Y": 5,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 6
+        }
+      },
+      "votes": 2,
+      "cost_usd": 0.000967
+    },
+    "dev-agent-think-med-g4b/seek-95191929": {
+      "cats": {},
+      "truth": {},
+      "counts": {
+        "supported": {
+          "rows": 0,
+          "judge_Y": 0,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 0
+        },
+        "partial": {
+          "rows": 0,
+          "judge_Y": 0,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 0
+        },
+        "listing-only": {
+          "rows": 0,
+          "judge_Y": 0,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 0
+        },
+        "all": {
+          "rows": 0,
+          "judge_Y": 0,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 0
+        }
+      },
+      "votes": 2,
+      "cost_usd": 0.0
+    },
+    "dev-agent-think-med-g4b/seek-95260505": {
+      "cats": {
+        "R1": "supported",
+        "R2": "supported",
+        "R3": "supported",
+        "R4": "supported",
+        "R5": "supported",
+        "R6": "supported",
+        "R7": "partial"
+      },
+      "truth": {
+        "R1": "Y",
+        "R2": "Y",
+        "R3": "N",
+        "R4": "split",
+        "R5": "Y",
+        "R6": "Y",
+        "R7": "Y"
+      },
+      "counts": {
+        "supported": {
+          "rows": 6,
+          "judge_Y": 4,
+          "split": 1,
+          "false_pass": 0,
+          "false_fail": 1,
+          "agree": 4
+        },
+        "partial": {
+          "rows": 1,
+          "judge_Y": 1,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 1
+        },
+        "listing-only": {
+          "rows": 0,
+          "judge_Y": 0,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 0
+        },
+        "all": {
+          "rows": 7,
+          "judge_Y": 5,
+          "split": 1,
+          "false_pass": 0,
+          "false_fail": 1,
+          "agree": 5
+        }
+      },
+      "votes": 2,
+      "cost_usd": 0.001078
+    },
+    "dev-agent-think-med-g4b/seek-95364016": {
+      "cats": {
+        "R1": "partial",
+        "R2": "supported",
+        "R3": "supported",
+        "R4": "supported",
+        "R5": "supported",
+        "R6": "supported",
+        "R7": "supported"
+      },
+      "truth": {
+        "R1": "Y",
+        "R2": "Y",
+        "R3": "Y",
+        "R4": "Y",
+        "R5": "Y",
+        "R6": "Y",
+        "R7": "Y"
+      },
+      "counts": {
+        "supported": {
+          "rows": 6,
+          "judge_Y": 6,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 6
+        },
+        "partial": {
+          "rows": 1,
+          "judge_Y": 1,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 1,
+          "agree": 0
+        },
+        "listing-only": {
+          "rows": 0,
+          "judge_Y": 0,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 0
+        },
+        "all": {
+          "rows": 7,
+          "judge_Y": 7,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 1,
+          "agree": 6
+        }
+      },
+      "votes": 2,
+      "cost_usd": 0.001106
+    },
+    "dev-agent-think-med-g4ra/seek-94890841": {
+      "cats": {
+        "R1": "supported",
+        "R3": "partial",
+        "R5": "supported",
+        "R6": "listing-only",
+        "R8": "partial",
+        "R9": "partial",
+        "R10": "partial",
+        "R11": "partial",
+        "R12": "supported",
+        "R13": "supported"
+      },
+      "truth": {
+        "R1": "Y",
+        "R3": "Y",
+        "R5": "Y",
+        "R6": "Y",
+        "R8": "Y",
+        "R9": "N",
+        "R10": "N",
+        "R11": "N",
+        "R12": "Y",
+        "R13": "Y"
+      },
+      "counts": {
+        "supported": {
+          "rows": 4,
+          "judge_Y": 4,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 4
+        },
+        "partial": {
+          "rows": 5,
+          "judge_Y": 2,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 5
+        },
+        "listing-only": {
+          "rows": 1,
+          "judge_Y": 1,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 1
+        },
+        "all": {
+          "rows": 10,
+          "judge_Y": 7,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 10
+        }
+      },
+      "votes": 2,
+      "cost_usd": 0.001456
+    },
+    "dev-agent-think-med-g4ra/seek-94932262": {
+      "cats": {
+        "R1b": "supported",
+        "R2": "supported",
+        "R3": "partial",
+        "R4": "supported",
+        "R5": "partial",
+        "R6": "supported",
+        "R7": "supported",
+        "R8": "partial",
+        "R9": "supported"
+      },
+      "truth": {
+        "R1b": "Y",
+        "R2": "Y",
+        "R3": "Y",
+        "R4": "Y",
+        "R5": "N",
+        "R6": "Y",
+        "R7": "N",
+        "R8": "Y",
+        "R9": "Y"
+      },
+      "counts": {
+        "supported": {
+          "rows": 6,
+          "judge_Y": 5,
+          "split": 0,
+          "false_pass": 1,
+          "false_fail": 1,
+          "agree": 4
+        },
+        "partial": {
+          "rows": 3,
+          "judge_Y": 2,
+          "split": 0,
+          "false_pass": 1,
+          "false_fail": 1,
+          "agree": 1
+        },
+        "listing-only": {
+          "rows": 0,
+          "judge_Y": 0,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 0
+        },
+        "all": {
+          "rows": 9,
+          "judge_Y": 7,
+          "split": 0,
+          "false_pass": 2,
+          "false_fail": 2,
+          "agree": 5
+        }
+      },
+      "votes": 2,
+      "cost_usd": 0.001268
+    },
+    "dev-agent-think-med-g4ra/seek-95085104": {
+      "cats": {
+        "R1": "partial",
+        "R2": "supported",
+        "R3": "listing-only",
+        "R4": "supported",
+        "R5": "supported",
+        "R6": "supported",
+        "R7": "partial",
+        "R9": "partial",
+        "R10": "supported",
+        "R12": "partial"
+      },
+      "truth": {
+        "R1": "Y",
+        "R2": "Y",
+        "R3": "Y",
+        "R4": "Y",
+        "R5": "Y",
+        "R6": "N",
+        "R7": "Y",
+        "R9": "Y",
+        "R10": "Y",
+        "R12": "Y"
+      },
+      "counts": {
+        "supported": {
+          "rows": 5,
+          "judge_Y": 4,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 2,
+          "agree": 3
+        },
+        "partial": {
+          "rows": 4,
+          "judge_Y": 4,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 4
+        },
+        "listing-only": {
+          "rows": 1,
+          "judge_Y": 1,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 1
+        },
+        "all": {
+          "rows": 10,
+          "judge_Y": 9,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 2,
+          "agree": 8
+        }
+      },
+      "votes": 2,
+      "cost_usd": 0.00137
+    },
+    "dev-agent-think-med-g4ra/seek-95110025": {
+      "cats": {
+        "R1": "supported",
+        "R2": "partial",
+        "R3": "partial",
+        "R4": "partial",
+        "R5": "supported",
+        "R6": "supported",
+        "R8": "partial"
+      },
+      "truth": {
+        "R1": "Y",
+        "R2": "Y",
+        "R3": "Y",
+        "R4": "Y",
+        "R5": "N",
+        "R6": "Y",
+        "R8": "N"
+      },
+      "counts": {
+        "supported": {
+          "rows": 3,
+          "judge_Y": 2,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 3
+        },
+        "partial": {
+          "rows": 4,
+          "judge_Y": 3,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 4
+        },
+        "listing-only": {
+          "rows": 0,
+          "judge_Y": 0,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 0
+        },
+        "all": {
+          "rows": 7,
+          "judge_Y": 5,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 7
+        }
+      },
+      "votes": 2,
+      "cost_usd": 0.00101
+    },
+    "dev-agent-think-med-g4ra/seek-95205206": {
+      "cats": {
+        "R1": "supported",
+        "R3": "supported",
+        "R4": "partial",
+        "R6": "partial"
+      },
+      "truth": {
+        "R1": "Y",
+        "R3": "Y",
+        "R4": "Y",
+        "R6": "Y"
+      },
+      "counts": {
+        "supported": {
+          "rows": 2,
+          "judge_Y": 2,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 2
+        },
+        "partial": {
+          "rows": 2,
+          "judge_Y": 2,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 2
+        },
+        "listing-only": {
+          "rows": 0,
+          "judge_Y": 0,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 0
+        },
+        "all": {
+          "rows": 4,
+          "judge_Y": 4,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 4
+        }
+      },
+      "votes": 2,
+      "cost_usd": 0.000807
+    },
+    "dev-agent-think-med-g4ra/seek-95219353": {
+      "cats": {
+        "R2": "partial",
+        "R4": "supported",
+        "R5": "supported",
+        "R6": "supported",
+        "R11": "listing-only"
+      },
+      "truth": {
+        "R2": "Y",
+        "R4": "Y",
+        "R5": "Y",
+        "R6": "Y",
+        "R11": "Y"
+      },
+      "counts": {
+        "supported": {
+          "rows": 3,
+          "judge_Y": 3,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 3
+        },
+        "partial": {
+          "rows": 1,
+          "judge_Y": 1,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 1
+        },
+        "listing-only": {
+          "rows": 1,
+          "judge_Y": 1,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 1
+        },
+        "all": {
+          "rows": 5,
+          "judge_Y": 5,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 5
+        }
+      },
+      "votes": 2,
+      "cost_usd": 0.000889
+    },
+    "dev-agent-think-med-g4ra/seek-95220494": {
+      "cats": {
+        "R3": "partial",
+        "R4": "partial",
+        "R6": "partial",
+        "R7": "partial",
+        "R8": "partial",
+        "R11": "supported"
+      },
+      "truth": {
+        "R3": "Y",
+        "R4": "Y",
+        "R6": "Y",
+        "R7": "Y",
+        "R8": "Y",
+        "R11": "Y"
+      },
+      "counts": {
+        "supported": {
+          "rows": 1,
+          "judge_Y": 1,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 1
+        },
+        "partial": {
+          "rows": 5,
+          "judge_Y": 5,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 4,
+          "agree": 1
+        },
+        "listing-only": {
+          "rows": 0,
+          "judge_Y": 0,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 0
+        },
+        "all": {
+          "rows": 6,
+          "judge_Y": 6,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 4,
+          "agree": 2
+        }
+      },
+      "votes": 2,
+      "cost_usd": 0.000972
+    },
+    "dev-agent-think-med-g4ra/seek-95220951": {
+      "cats": {
+        "R1": "partial",
+        "R2": "partial",
+        "R3": "partial",
+        "R4": "partial",
+        "R6": "partial",
+        "R7": "partial",
+        "R8": "partial",
+        "R9": "supported",
+        "R10": "supported",
+        "R12": "supported"
+      },
+      "truth": {
+        "R1": "Y",
+        "R2": "Y",
+        "R3": "Y",
+        "R4": "Y",
+        "R6": "Y",
+        "R7": "N",
+        "R8": "N",
+        "R9": "Y",
+        "R10": "N",
+        "R12": "Y"
+      },
+      "counts": {
+        "supported": {
+          "rows": 3,
+          "judge_Y": 2,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 1,
+          "agree": 2
+        },
+        "partial": {
+          "rows": 7,
+          "judge_Y": 5,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 3,
+          "agree": 4
+        },
+        "listing-only": {
+          "rows": 0,
+          "judge_Y": 0,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 0
+        },
+        "all": {
+          "rows": 10,
+          "judge_Y": 7,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 4,
+          "agree": 6
+        }
+      },
+      "votes": 2,
+      "cost_usd": 0.001478
+    },
+    "dev-agent-think-med-g4ra/seek-95256463": {
+      "cats": {
+        "R5": "partial",
+        "R6": "partial",
+        "R7": "partial",
+        "R11": "supported",
+        "R12": "supported"
+      },
+      "truth": {
+        "R5": "Y",
+        "R6": "Y",
+        "R7": "Y",
+        "R11": "Y",
+        "R12": "Y"
+      },
+      "counts": {
+        "supported": {
+          "rows": 2,
+          "judge_Y": 2,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 2
+        },
+        "partial": {
+          "rows": 3,
+          "judge_Y": 3,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 3
+        },
+        "listing-only": {
+          "rows": 0,
+          "judge_Y": 0,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 0
+        },
+        "all": {
+          "rows": 5,
+          "judge_Y": 5,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 5
+        }
+      },
+      "votes": 2,
+      "cost_usd": 0.000954
+    },
+    "dev-agent-think-med-g4rb/seek-94904560": {
+      "cats": {
+        "R1": "supported",
+        "R2": "partial",
+        "R4": "supported",
+        "R5": "supported",
+        "R6": "partial"
+      },
+      "truth": {
+        "R1": "Y",
+        "R2": "Y",
+        "R4": "Y",
+        "R5": "Y",
+        "R6": "Y"
+      },
+      "counts": {
+        "supported": {
+          "rows": 3,
+          "judge_Y": 3,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 3
+        },
+        "partial": {
+          "rows": 2,
+          "judge_Y": 2,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 2
+        },
+        "listing-only": {
+          "rows": 0,
+          "judge_Y": 0,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 0
+        },
+        "all": {
+          "rows": 5,
+          "judge_Y": 5,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 5
+        }
+      },
+      "votes": 2,
+      "cost_usd": 0.00092
+    },
+    "dev-agent-think-med-g4rb/seek-95084704": {
+      "cats": {
+        "R1": "supported",
+        "R2": "partial",
+        "R3": "partial",
+        "R4": "partial",
+        "R5": "partial",
+        "R6": "supported",
+        "R8": "partial"
+      },
+      "truth": {
+        "R1": "Y",
+        "R2": "N",
+        "R3": "Y",
+        "R4": "Y",
+        "R5": "N",
+        "R6": "Y",
+        "R8": "N"
+      },
+      "counts": {
+        "supported": {
+          "rows": 2,
+          "judge_Y": 2,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 2
+        },
+        "partial": {
+          "rows": 5,
+          "judge_Y": 2,
+          "split": 0,
+          "false_pass": 1,
+          "false_fail": 1,
+          "agree": 3
+        },
+        "listing-only": {
+          "rows": 0,
+          "judge_Y": 0,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 0
+        },
+        "all": {
+          "rows": 7,
+          "judge_Y": 4,
+          "split": 0,
+          "false_pass": 1,
+          "false_fail": 1,
+          "agree": 5
+        }
+      },
+      "votes": 2,
+      "cost_usd": 0.001068
+    },
+    "dev-agent-think-med-g4rb/seek-95100426": {
+      "cats": {
+        "R1": "partial",
+        "R2": "supported",
+        "R3": "partial",
+        "R4": "listing-only",
+        "R5": "partial",
+        "R9": "supported",
+        "R10": "supported"
+      },
+      "truth": {
+        "R1": "Y",
+        "R2": "Y",
+        "R3": "Y",
+        "R4": "Y",
+        "R5": "Y",
+        "R9": "Y",
+        "R10": "Y"
+      },
+      "counts": {
+        "supported": {
+          "rows": 3,
+          "judge_Y": 3,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 3
+        },
+        "partial": {
+          "rows": 3,
+          "judge_Y": 3,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 3
+        },
+        "listing-only": {
+          "rows": 1,
+          "judge_Y": 1,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 1
+        },
+        "all": {
+          "rows": 7,
+          "judge_Y": 7,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 7
+        }
+      },
+      "votes": 2,
+      "cost_usd": 0.001056
+    },
+    "dev-agent-think-med-g4rb/seek-95140202": {
+      "cats": {
+        "R1": "supported",
+        "R2": "supported",
+        "R3": "partial",
+        "R5": "supported",
+        "R6": "partial",
+        "R7": "partial",
+        "R8": "supported"
+      },
+      "truth": {
+        "R1": "Y",
+        "R2": "Y",
+        "R3": "Y",
+        "R5": "Y",
+        "R6": "Y",
+        "R7": "Y",
+        "R8": "Y"
+      },
+      "counts": {
+        "supported": {
+          "rows": 4,
+          "judge_Y": 4,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 4
+        },
+        "partial": {
+          "rows": 3,
+          "judge_Y": 3,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 3
+        },
+        "listing-only": {
+          "rows": 0,
+          "judge_Y": 0,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 0
+        },
+        "all": {
+          "rows": 7,
+          "judge_Y": 7,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 7
+        }
+      },
+      "votes": 2,
+      "cost_usd": 0.001065
+    },
+    "dev-agent-think-med-g4rb/seek-95158567": {
+      "cats": {
+        "R1": "supported",
+        "R2": "partial",
+        "R3": "partial",
+        "R4": "partial",
+        "R5": "supported",
+        "R11": "supported"
+      },
+      "truth": {
+        "R1": "Y",
+        "R2": "Y",
+        "R3": "Y",
+        "R4": "Y",
+        "R5": "Y",
+        "R11": "N"
+      },
+      "counts": {
+        "supported": {
+          "rows": 3,
+          "judge_Y": 2,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 3
+        },
+        "partial": {
+          "rows": 3,
+          "judge_Y": 3,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 3
+        },
+        "listing-only": {
+          "rows": 0,
+          "judge_Y": 0,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 0
+        },
+        "all": {
+          "rows": 6,
+          "judge_Y": 5,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 6
+        }
+      },
+      "votes": 2,
+      "cost_usd": 0.001049
+    },
+    "dev-agent-think-med-g4rb/seek-95191929": {
+      "cats": {},
+      "truth": {},
+      "counts": {
+        "supported": {
+          "rows": 0,
+          "judge_Y": 0,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 0
+        },
+        "partial": {
+          "rows": 0,
+          "judge_Y": 0,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 0
+        },
+        "listing-only": {
+          "rows": 0,
+          "judge_Y": 0,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 0
+        },
+        "all": {
+          "rows": 0,
+          "judge_Y": 0,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 0
+        }
+      },
+      "votes": 2,
+      "cost_usd": 0.0
+    },
+    "dev-agent-think-med-g4rb/seek-95260505": {
+      "cats": {
+        "R1": "supported",
+        "R2": "supported",
+        "R3": "supported",
+        "R4": "supported",
+        "R5": "supported",
+        "R6": "supported",
+        "R7": "partial"
+      },
+      "truth": {
+        "R1": "Y",
+        "R2": "Y",
+        "R3": "Y",
+        "R4": "N",
+        "R5": "Y",
+        "R6": "Y",
+        "R7": "Y"
+      },
+      "counts": {
+        "supported": {
+          "rows": 6,
+          "judge_Y": 5,
+          "split": 0,
+          "false_pass": 1,
+          "false_fail": 0,
+          "agree": 5
+        },
+        "partial": {
+          "rows": 1,
+          "judge_Y": 1,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 1
+        },
+        "listing-only": {
+          "rows": 0,
+          "judge_Y": 0,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 0
+        },
+        "all": {
+          "rows": 7,
+          "judge_Y": 6,
+          "split": 0,
+          "false_pass": 1,
+          "false_fail": 0,
+          "agree": 6
+        }
+      },
+      "votes": 2,
+      "cost_usd": 0.001036
+    },
+    "dev-agent-think-med-g4rb/seek-95364016": {
+      "cats": {
+        "R1": "partial",
+        "R2": "supported",
+        "R3": "supported",
+        "R4": "supported",
+        "R5": "supported",
+        "R6": "supported",
+        "R7": "supported"
+      },
+      "truth": {
+        "R1": "Y",
+        "R2": "N",
+        "R3": "Y",
+        "R4": "Y",
+        "R5": "Y",
+        "R6": "Y",
+        "R7": "Y"
+      },
+      "counts": {
+        "supported": {
+          "rows": 6,
+          "judge_Y": 5,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 1,
+          "agree": 5
+        },
+        "partial": {
+          "rows": 1,
+          "judge_Y": 1,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 1
+        },
+        "listing-only": {
+          "rows": 0,
+          "judge_Y": 0,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 0
+        },
+        "all": {
+          "rows": 7,
+          "judge_Y": 6,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 1,
+          "agree": 6
+        }
+      },
+      "votes": 2,
+      "cost_usd": 0.001006
+    },
+    "dev-agent-v1/seek-94890841": {
+      "cats": {
+        "R1": "supported",
+        "R3": "partial",
+        "R5": "supported",
+        "R6": "listing-only",
+        "R8": "partial",
+        "R9": "partial",
+        "R10": "partial",
+        "R11": "partial",
+        "R12": "supported",
+        "R13": "supported"
+      },
+      "truth": {
+        "R1": "Y",
+        "R3": "Y",
+        "R5": "split",
+        "R6": "Y",
+        "R8": "Y",
+        "R9": "Y",
+        "R10": "N",
+        "R11": "N",
+        "R12": "Y",
+        "R13": "Y"
+      },
+      "counts": {
+        "supported": {
+          "rows": 4,
+          "judge_Y": 3,
+          "split": 1,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 3
+        },
+        "partial": {
+          "rows": 5,
+          "judge_Y": 3,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 5
+        },
+        "listing-only": {
+          "rows": 1,
+          "judge_Y": 1,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 1
+        },
+        "all": {
+          "rows": 10,
+          "judge_Y": 7,
+          "split": 1,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 9
+        }
+      },
+      "votes": 6,
+      "cost_usd": 0.001342
+    },
+    "dev-agent-v1/seek-94904560": {
+      "cats": {
+        "R1": "supported",
+        "R2": "partial",
+        "R4": "supported",
+        "R5": "supported",
+        "R6": "partial"
+      },
+      "truth": {
+        "R1": "Y",
+        "R2": "Y",
+        "R4": "Y",
+        "R5": "Y",
+        "R6": "Y"
+      },
+      "counts": {
+        "supported": {
+          "rows": 3,
+          "judge_Y": 3,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 3
+        },
+        "partial": {
+          "rows": 2,
+          "judge_Y": 2,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 2
+        },
+        "listing-only": {
+          "rows": 0,
+          "judge_Y": 0,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 0
+        },
+        "all": {
+          "rows": 5,
+          "judge_Y": 5,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 5
+        }
+      },
+      "votes": 6,
+      "cost_usd": 0.000921
+    },
+    "dev-agent-v1/seek-94932262": {
+      "cats": {
+        "R1b": "supported",
+        "R2": "supported",
+        "R3": "partial",
+        "R4": "supported",
+        "R5": "partial",
+        "R6": "supported",
+        "R7": "supported",
+        "R8": "partial",
+        "R9": "supported"
+      },
+      "truth": {
+        "R1b": "Y",
+        "R2": "Y",
+        "R3": "Y",
+        "R4": "Y",
+        "R5": "Y",
+        "R6": "Y",
+        "R7": "Y",
+        "R8": "Y",
+        "R9": "Y"
+      },
+      "counts": {
+        "supported": {
+          "rows": 6,
+          "judge_Y": 6,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 1,
+          "agree": 5
+        },
+        "partial": {
+          "rows": 3,
+          "judge_Y": 3,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 1,
+          "agree": 2
+        },
+        "listing-only": {
+          "rows": 0,
+          "judge_Y": 0,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 0
+        },
+        "all": {
+          "rows": 9,
+          "judge_Y": 9,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 2,
+          "agree": 7
+        }
+      },
+      "votes": 6,
+      "cost_usd": 0.001354
+    },
+    "dev-agent-v1/seek-95084704": {
+      "cats": {
+        "R1": "supported",
+        "R2": "partial",
+        "R3": "partial",
+        "R4": "partial",
+        "R5": "partial",
+        "R6": "supported",
+        "R8": "partial"
+      },
+      "truth": {
+        "R1": "Y",
+        "R2": "N",
+        "R3": "Y",
+        "R4": "Y",
+        "R5": "N",
+        "R6": "Y",
+        "R8": "N"
+      },
+      "counts": {
+        "supported": {
+          "rows": 2,
+          "judge_Y": 2,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 2
+        },
+        "partial": {
+          "rows": 5,
+          "judge_Y": 2,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 2,
+          "agree": 3
+        },
+        "listing-only": {
+          "rows": 0,
+          "judge_Y": 0,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 0
+        },
+        "all": {
+          "rows": 7,
+          "judge_Y": 4,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 2,
+          "agree": 5
+        }
+      },
+      "votes": 6,
+      "cost_usd": 0.001182
+    },
+    "dev-agent-v1/seek-95085104": {
+      "cats": {
+        "R1": "partial",
+        "R2": "supported",
+        "R3": "listing-only",
+        "R4": "supported",
+        "R5": "supported",
+        "R6": "supported",
+        "R7": "partial",
+        "R9": "partial",
+        "R10": "supported",
+        "R12": "partial"
+      },
+      "truth": {
+        "R1": "Y",
+        "R2": "Y",
+        "R3": "Y",
+        "R4": "Y",
+        "R5": "Y",
+        "R6": "N",
+        "R7": "Y",
+        "R9": "Y",
+        "R10": "Y",
+        "R12": "Y"
+      },
+      "counts": {
+        "supported": {
+          "rows": 5,
+          "judge_Y": 4,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 5
+        },
+        "partial": {
+          "rows": 4,
+          "judge_Y": 4,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 4
+        },
+        "listing-only": {
+          "rows": 1,
+          "judge_Y": 1,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 1
+        },
+        "all": {
+          "rows": 10,
+          "judge_Y": 9,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 10
+        }
+      },
+      "votes": 6,
+      "cost_usd": 0.001455
+    },
+    "dev-agent-v1/seek-95100426": {
+      "cats": {
+        "R1": "partial",
+        "R2": "supported",
+        "R3": "partial",
+        "R4": "listing-only",
+        "R5": "partial",
+        "R9": "supported",
+        "R10": "supported"
+      },
+      "truth": {
+        "R1": "Y",
+        "R2": "Y",
+        "R3": "Y",
+        "R4": "Y",
+        "R5": "Y",
+        "R9": "Y",
+        "R10": "Y"
+      },
+      "counts": {
+        "supported": {
+          "rows": 3,
+          "judge_Y": 3,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 3
+        },
+        "partial": {
+          "rows": 3,
+          "judge_Y": 3,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 2,
+          "agree": 1
+        },
+        "listing-only": {
+          "rows": 1,
+          "judge_Y": 1,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 1,
+          "agree": 0
+        },
+        "all": {
+          "rows": 7,
+          "judge_Y": 7,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 3,
+          "agree": 4
+        }
+      },
+      "votes": 6,
+      "cost_usd": 0.001094
+    },
+    "dev-agent-v1/seek-95110025": {
+      "cats": {
+        "R1": "supported",
+        "R2": "partial",
+        "R3": "partial",
+        "R4": "partial",
+        "R5": "supported",
+        "R6": "supported",
+        "R8": "partial"
+      },
+      "truth": {
+        "R1": "Y",
+        "R2": "Y",
+        "R3": "Y",
+        "R4": "Y",
+        "R5": "N",
+        "R6": "split",
+        "R8": "Y"
+      },
+      "counts": {
+        "supported": {
+          "rows": 3,
+          "judge_Y": 1,
+          "split": 1,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 2
+        },
+        "partial": {
+          "rows": 4,
+          "judge_Y": 4,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 1,
+          "agree": 3
+        },
+        "listing-only": {
+          "rows": 0,
+          "judge_Y": 0,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 0
+        },
+        "all": {
+          "rows": 7,
+          "judge_Y": 5,
+          "split": 1,
+          "false_pass": 0,
+          "false_fail": 1,
+          "agree": 5
+        }
+      },
+      "votes": 6,
+      "cost_usd": 0.001052
+    },
+    "dev-agent-v1/seek-95140202": {
+      "cats": {
+        "R1": "supported",
+        "R2": "supported",
+        "R3": "partial",
+        "R5": "supported",
+        "R6": "partial",
+        "R7": "partial",
+        "R8": "supported"
+      },
+      "truth": {
+        "R1": "Y",
+        "R2": "Y",
+        "R3": "Y",
+        "R5": "Y",
+        "R6": "Y",
+        "R7": "Y",
+        "R8": "Y"
+      },
+      "counts": {
+        "supported": {
+          "rows": 4,
+          "judge_Y": 4,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 4
+        },
+        "partial": {
+          "rows": 3,
+          "judge_Y": 3,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 3
+        },
+        "listing-only": {
+          "rows": 0,
+          "judge_Y": 0,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 0
+        },
+        "all": {
+          "rows": 7,
+          "judge_Y": 7,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 7
+        }
+      },
+      "votes": 6,
+      "cost_usd": 0.001092
+    },
+    "dev-agent-v1/seek-95158567": {
+      "cats": {
+        "R1": "supported",
+        "R2": "partial",
+        "R3": "partial",
+        "R4": "partial",
+        "R5": "supported",
+        "R11": "supported"
+      },
+      "truth": {
+        "R1": "Y",
+        "R2": "Y",
+        "R3": "Y",
+        "R4": "Y",
+        "R5": "Y",
+        "R11": "Y"
+      },
+      "counts": {
+        "supported": {
+          "rows": 3,
+          "judge_Y": 3,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 1,
+          "agree": 2
+        },
+        "partial": {
+          "rows": 3,
+          "judge_Y": 3,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 1,
+          "agree": 2
+        },
+        "listing-only": {
+          "rows": 0,
+          "judge_Y": 0,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 0
+        },
+        "all": {
+          "rows": 6,
+          "judge_Y": 6,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 2,
+          "agree": 4
+        }
+      },
+      "votes": 6,
+      "cost_usd": 0.00096
+    },
+    "dev-agent-v1/seek-95191929": {
+      "cats": {},
+      "truth": {},
+      "counts": {
+        "supported": {
+          "rows": 0,
+          "judge_Y": 0,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 0
+        },
+        "partial": {
+          "rows": 0,
+          "judge_Y": 0,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 0
+        },
+        "listing-only": {
+          "rows": 0,
+          "judge_Y": 0,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 0
+        },
+        "all": {
+          "rows": 0,
+          "judge_Y": 0,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 0
+        }
+      },
+      "votes": 6,
+      "cost_usd": 0.0
+    },
+    "dev-agent-v1/seek-95205206": {
+      "cats": {
+        "R1": "supported",
+        "R3": "supported",
+        "R4": "partial",
+        "R6": "partial"
+      },
+      "truth": {
+        "R1": "Y",
+        "R3": "Y",
+        "R4": "Y",
+        "R6": "Y"
+      },
+      "counts": {
+        "supported": {
+          "rows": 2,
+          "judge_Y": 2,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 2
+        },
+        "partial": {
+          "rows": 2,
+          "judge_Y": 2,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 2
+        },
+        "listing-only": {
+          "rows": 0,
+          "judge_Y": 0,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 0
+        },
+        "all": {
+          "rows": 4,
+          "judge_Y": 4,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 4
+        }
+      },
+      "votes": 6,
+      "cost_usd": 0.000843
+    },
+    "dev-agent-v1/seek-95219353": {
+      "cats": {
+        "R2": "partial",
+        "R4": "supported",
+        "R5": "supported",
+        "R6": "supported",
+        "R11": "listing-only"
+      },
+      "truth": {
+        "R2": "Y",
+        "R4": "Y",
+        "R5": "Y",
+        "R6": "Y",
+        "R11": "N"
+      },
+      "counts": {
+        "supported": {
+          "rows": 3,
+          "judge_Y": 3,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 3
+        },
+        "partial": {
+          "rows": 1,
+          "judge_Y": 1,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 1
+        },
+        "listing-only": {
+          "rows": 1,
+          "judge_Y": 0,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 1
+        },
+        "all": {
+          "rows": 5,
+          "judge_Y": 4,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 5
+        }
+      },
+      "votes": 6,
+      "cost_usd": 0.000905
+    },
+    "dev-agent-v1/seek-95220494": {
+      "cats": {
+        "R3": "partial",
+        "R4": "partial",
+        "R6": "partial",
+        "R7": "partial",
+        "R8": "partial",
+        "R11": "supported"
+      },
+      "truth": {
+        "R3": "Y",
+        "R4": "Y",
+        "R6": "Y",
+        "R7": "Y",
+        "R8": "Y",
+        "R11": "Y"
+      },
+      "counts": {
+        "supported": {
+          "rows": 1,
+          "judge_Y": 1,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 1
+        },
+        "partial": {
+          "rows": 5,
+          "judge_Y": 5,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 5
+        },
+        "listing-only": {
+          "rows": 0,
+          "judge_Y": 0,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 0
+        },
+        "all": {
+          "rows": 6,
+          "judge_Y": 6,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 6
+        }
+      },
+      "votes": 6,
+      "cost_usd": 0.001019
+    },
+    "dev-agent-v1/seek-95220951": {
+      "cats": {
+        "R1": "partial",
+        "R2": "partial",
+        "R3": "partial",
+        "R4": "partial",
+        "R6": "partial",
+        "R7": "partial",
+        "R8": "partial",
+        "R9": "supported",
+        "R10": "supported",
+        "R12": "supported"
+      },
+      "truth": {
+        "R1": "Y",
+        "R2": "Y",
+        "R3": "Y",
+        "R4": "Y",
+        "R6": "split",
+        "R7": "N",
+        "R8": "N",
+        "R9": "Y",
+        "R10": "Y",
+        "R12": "Y"
+      },
+      "counts": {
+        "supported": {
+          "rows": 3,
+          "judge_Y": 3,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 1,
+          "agree": 2
+        },
+        "partial": {
+          "rows": 7,
+          "judge_Y": 4,
+          "split": 1,
+          "false_pass": 0,
+          "false_fail": 2,
+          "agree": 4
+        },
+        "listing-only": {
+          "rows": 0,
+          "judge_Y": 0,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 0
+        },
+        "all": {
+          "rows": 10,
+          "judge_Y": 7,
+          "split": 1,
+          "false_pass": 0,
+          "false_fail": 3,
+          "agree": 6
+        }
+      },
+      "votes": 6,
+      "cost_usd": 0.001295
+    },
+    "dev-agent-v1/seek-95256463": {
+      "cats": {
+        "R5": "partial",
+        "R6": "partial",
+        "R7": "partial",
+        "R11": "supported",
+        "R12": "supported"
+      },
+      "truth": {
+        "R5": "Y",
+        "R6": "Y",
+        "R7": "Y",
+        "R11": "Y",
+        "R12": "Y"
+      },
+      "counts": {
+        "supported": {
+          "rows": 2,
+          "judge_Y": 2,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 2
+        },
+        "partial": {
+          "rows": 3,
+          "judge_Y": 3,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 3
+        },
+        "listing-only": {
+          "rows": 0,
+          "judge_Y": 0,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 0
+        },
+        "all": {
+          "rows": 5,
+          "judge_Y": 5,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 5
+        }
+      },
+      "votes": 6,
+      "cost_usd": 0.000954
+    },
+    "dev-agent-v1/seek-95260505": {
+      "cats": {
+        "R1": "supported",
+        "R2": "supported",
+        "R3": "supported",
+        "R4": "supported",
+        "R5": "supported",
+        "R6": "supported",
+        "R7": "partial"
+      },
+      "truth": {
+        "R1": "Y",
+        "R2": "Y",
+        "R3": "N",
+        "R4": "N",
+        "R5": "Y",
+        "R6": "Y",
+        "R7": "Y"
+      },
+      "counts": {
+        "supported": {
+          "rows": 6,
+          "judge_Y": 4,
+          "split": 0,
+          "false_pass": 2,
+          "false_fail": 0,
+          "agree": 4
+        },
+        "partial": {
+          "rows": 1,
+          "judge_Y": 1,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 1
+        },
+        "listing-only": {
+          "rows": 0,
+          "judge_Y": 0,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 0
+        },
+        "all": {
+          "rows": 7,
+          "judge_Y": 5,
+          "split": 0,
+          "false_pass": 2,
+          "false_fail": 0,
+          "agree": 5
+        }
+      },
+      "votes": 6,
+      "cost_usd": 0.001125
+    },
+    "dev-agent-v1/seek-95364016": {
+      "cats": {
+        "R1": "partial",
+        "R2": "supported",
+        "R3": "supported",
+        "R4": "supported",
+        "R5": "supported",
+        "R6": "supported",
+        "R7": "supported"
+      },
+      "truth": {
+        "R1": "Y",
+        "R2": "Y",
+        "R3": "Y",
+        "R4": "Y",
+        "R5": "Y",
+        "R6": "Y",
+        "R7": "Y"
+      },
+      "counts": {
+        "supported": {
+          "rows": 6,
+          "judge_Y": 6,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 6
+        },
+        "partial": {
+          "rows": 1,
+          "judge_Y": 1,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 1
+        },
+        "listing-only": {
+          "rows": 0,
+          "judge_Y": 0,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 0
+        },
+        "all": {
+          "rows": 7,
+          "judge_Y": 7,
+          "split": 0,
+          "false_pass": 0,
+          "false_fail": 0,
+          "agree": 7
+        }
+      },
+      "votes": 6,
+      "cost_usd": 0.001105
+    }
+  }
+}

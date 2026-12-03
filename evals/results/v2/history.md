@@ -74,6 +74,12 @@ Experiments measured without writing letters (E1-style), one table per experimen
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
 | c9 | 2026-12-03 | no | fail | match-score dev, 2 runs per arm: control U_m 1.0 (<2) closes the U-route; explain G gain 0 on the G-route and +27% cost; second_look not run (it can only raise G). LETTER_MATCH_VARIANT stays control. | 14.5 | 1 | 155.5 | 14.5 | 1.5 | 156 | 0.2269 | 0.2892 |
 
+### E8
+
+| Checkpoint | Date | Kept | Verdict | Note | fp_control | ff_control | agree_runs_control | fp_strict_small | ff_strict_small | agree_runs_strict_small | fp_strict_mid | ff_strict_mid | extra_per_letter_strict_mid | fp_must_control | judge_N_must | judge_N_optional | spend_usd |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| c10 | 2026-12-03 | no | fail | req-check on 51 judged dev letters (336 missable rows, judge Y 279): strict/small fails (f.fail 41 > 27.9, run 2 f.pass 10 > 9.25, runs agree 87.5%); strict/mid fails (f.fail 151, +$0.023/letter; run 2 skipped by the cost guard). Control already misses only 2 of 3 judge-N must-cover rows; 47 of 50 judge-N rows are optional rows the checker never blocks on (the E3 target). Code in 9b95402, switches stay control/small. | 18.5 | 11.5 | 0.929 | 9 | 41 | 0.875 | 1 | 151 | 0.0229 | 2 | 3 | 47 | 1.02 |
+
 
 ## 5. Noise references
 

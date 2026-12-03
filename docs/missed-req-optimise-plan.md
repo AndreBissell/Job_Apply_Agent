@@ -410,8 +410,9 @@ statuses (E1) that decide which rows enter it. E1 and E8 need no writer and no j
 - [x] E1: variants and `match-score` built and tested; runs done with go-ahead; measure checkpoint
       written; kept or not, with the reason. (c9, not kept; `second_look` runs skipped with the
       owner's OK, see the Decision log.)
-- [ ] E8: variants and `req-check` built and tested; runs done with go-ahead; measure checkpoint
-      written; kept or not, with the reason.
+- [x] E8: variants and `req-check` built and tested; runs done with go-ahead; measure checkpoint
+      written; kept or not, with the reason. (c10, not kept; strict/mid run 2 skipped by the cost
+      guard, see the Decision log.)
 - [ ] E3: tier built and tested; same-day judged runs done with go-ahead; checkpoints with
       `--gate v1`; `compare` and `history` regenerated; kept or not, with the reason.
 - [ ] With every switch at its default, production behaviour is unchanged, pinned by tests (the
@@ -544,3 +545,47 @@ statuses (E1) that decide which rows enter it. E1 and E8 need no writer and no j
     owner view, checker answers, counts, the pass rule, the issue-line pattern, command guards and
     `--compare`). Full suite **2513 passed** (`.venv` Python: the system one lacks `httpx2`, which
     `test_grading_panel_v2.py` imports).
+- **2026-12-03. Step 4: E8 runs (paid, owner's go-ahead).** `req-check --set v2` on the 51 judged
+  dev letters (10 judging tags of c6, c7, c8), 336 missable rows, judge Y 279 / N 50 / split 7.
+  5 of the 6 planned runs; spend **$1.02** (cap $1.50). Results in `evals/results/v2/req-check/e8-*.json`;
+  `req-check --set v2 --compare e8-control-small-1 e8-control-small-2 e8-strict-small-1
+  e8-strict-small-2 e8-strict-mid-1` reprints them with the pass rule.
+
+  | Run | False pass (≤ 9.25) | False fail (≤ 27.9) | Agrees with judge | $/letter (one check) |
+  |---|---|---|---|---|
+  | control/small 1 | 19 | 10 | 91.2% | $0.0009 |
+  | control/small 2 | 18 | 13 | 90.6% | $0.0009 |
+  | strict/small 1 | 8 | **41** | 85.1% | $0.0011 |
+  | strict/small 2 | **10** | **41** | 84.5% | $0.0010 |
+  | strict/mid 1 | 1 | **151** | 53.8% | $0.0161 |
+
+  - Run-to-run agreement (needs ≥ 90%): control 92.9% (for reference), strict/small **87.5%**,
+    strict/mid n/a.
+  - **strict/small fails** three ways: false fails (41 in both runs; 28 of them partial rows, 12
+    supported), run 2's false passes (10 > 9.25) and run agreement (87.5%). It halves false passes
+    but triples to quadruples false fails.
+  - **strict/mid fails** on false fails (151: it rejects 77 supported and 68 partial rows the judge
+    accepts, about half of all rows, so nearly every real letter would get a needless revision)
+    and on cost (+$0.0229 a letter at 1.5 checks, over $0.02). Its run 1 cost $0.82, past the
+    $0.65 guard in the run plan, so **run 2 was not started**: the arm had already failed and a
+    second run could not change that.
+  - Not a quote-matching artefact: no run had an unverified quote. All 71 of strict/mid's
+    must-cover misses came with a `missing` reason, so its rejections are real strictness.
+  - Owner's labels (11 dev-agent-v1 letters, 74 rows) agree: false pass / false fail control 7/4
+    and 5/6, strict/small 4/8 and 3/13, strict/mid 1/42.
+  - **Why the checker is not the lever (free split of the same rows by `must_cover`):** of the 50
+    judge-N rows, only **3 are must-cover** rows (177 of the 336), the rows the checker blocks on, and
+    control falsely passes **2** of them in each run. The other **47 are optional (`may_use`)
+    rows**, which never block whatever the checker says. So even a perfect checker would save about
+    2 judge-missed rows a run, while strict/small adds 23–24 needless must-cover revisions (strict/mid
+    66). The missed rows come from what the writer is asked to cover, not from the check: that is
+    E3's target, which goes ahead unchanged.
+  - Where strictness goes wrong: mostly partial rows, where honest "related experience" framing is
+    hard to tell from "related work, not linked to the ask". A future idea, if ever: strict on
+    supported rows only. Noted for future_work at step 7, not tried here.
+  - **Verdict: not kept** (checkpoint **c10**, measure, `--verdict fail`; `history.md`
+    regenerated). `LETTER_CHECK_VARIANT` stays `control`, `LETTER_CHECK_TIER` stays `small`; the
+    `strict` prompt and the tier switch stay in the code behind the switches. The E3 run uses
+    control/small.
+  - The `missing` question from step 3 is moot: `control` stays byte-identical to today's prompt
+    and never asks for `missing`, so production is unchanged.
