@@ -51,7 +51,8 @@ Overview: README.md. Architecture: docs/ARCHITECTURE.md. DB design: docs/databas
   same day as its arm (the same-day c6 + c7 draw is optional: future_work/same-day-baseline-draw.md).
   Step 7 (replay A/A) still needs the `replay` tool (not built).
 - **Next: missed rows** (docs/missed-req-optimise-plan.md, branch `missed-req-optimise`): E1 match_profile,
-  E8 checker definition, E3 should-address tier. v1.0, decisions settled, ready to implement from step 0.
+  E8 checker definition, E3 should-address tier. Steps 0-2 done: E1 not kept (c9); env switches built
+  (app/llm/letter/switches.py, saved in run.json + checkpoints). Next: step 3 (E8 code, free).
 
 Open manual checks (the owner drives them; each list is at the end of its plan):
 - Letter rewrite + letter date — docs/letter-rewrite-plan.md
