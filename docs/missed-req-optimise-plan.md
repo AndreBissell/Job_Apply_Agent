@@ -1,4 +1,4 @@
-# Missed requirements: plan (v1.0, decisions settled, ready to implement)
+# Missed requirements: plan (v1.0, DONE 2026-12-04: E1, E8 and E3 not kept)
 
 Branch `missed-req-optimise` (from `writer-thinking` at 25c555a, which holds c7 and c8).
 Experiment ids follow docs/agent-optimisation-plan.md §7: **E1** (`match_profile`), **E8** (new:
@@ -421,19 +421,24 @@ statuses (E1) that decide which rows enter it. E1 and E8 need no writer and no j
       golden writer context, `must_cover`, `_flags`). (`tests/test_should_address.py`, step 5.)
 - [x] Both engines (`agent`, `workflow`) pass their tests with the switches on and off. (Stub-LLM
       end-to-end runs in `tests/test_should_address.py`, every switch off and every one on.)
-- [ ] The ENTIRE `python -m pytest` suite passes, plus `python scripts/js_globals.py --check`.
+- [x] The ENTIRE `python -m pytest` suite passes, plus `python scripts/js_globals.py --check`.
+      (2561 passed at the end, 2026-12-04; js_globals OK.)
 - [x] New tests for every function, variant and tool listed in steps 1, 3 and 5.
-- [ ] No existing test weakened: none deleted, skipped, xfailed or loosened. Every changed test is
-      listed in the Decision log with its reason.
-- [ ] No private data in any commit (`git diff --cached` checked; hooks pass).
-- [ ] Step 7 docs done.
+- [x] No existing test weakened: none deleted, skipped, xfailed or loosened. Every changed test is
+      listed in the Decision log with its reason. (One: `test_allowlist_is_pinned` gained
+      `"switches"`, step 1; the only removed test line since f2f1ecd.)
+- [x] No private data in any commit (`git diff --cached` checked; hooks pass). (Judge issue quotes
+      and ad text stayed in gitignored folders; only counts, row ids and ad keys were committed.)
+- [x] Step 7 docs done.
 
 ## Manual checks to do at the end
 
-- [ ] TEST env (`run_api.py test`, `LETTER_SHOULD_ADDRESS=1`): Write a letter for one job with an
+- [ ] ~~TEST env (`run_api.py test`, `LETTER_SHOULD_ADDRESS=1`): Write a letter for one job with an
       important mention. The run's steps view shows the tier in `check_requirements`' result, and
-      the letter reads naturally.
-- [ ] Only if E3 is kept: REAL env, one Rewrite on a real match with important mentions. Read it
+      the letter reads naturally.~~ Not needed (2026-12-04): E3 was not kept, so the tier stays off
+      and no user sees it; the stub-LLM end-to-end tests cover its code. Re-add it if the tier is
+      ever switched on.
+- [ ] Only if E3 is kept (it wasn't: not needed): REAL env, one Rewrite on a real match with important mentions. Read it
       for squeezed or stock lines. Costs one letter, about 25¢.
 
 ## Decision log
@@ -721,3 +726,20 @@ statuses (E1) that decide which rows enter it. E1 and E8 need no writer and no j
   - **Verdict: fail (guards 1 and 3). The plan's one retry is spent, so E3 is not kept and
     `LETTER_SHOULD_ADDRESS` stays `0`** (no default changed). The switch and its code stay in place,
     off by default and pinned by tests, for any later attempt (future_work, step 7).
+- **2026-12-04. Step 7: wrap-up (free).**
+  - `PROGRESS.md` entry; CLAUDE.md Now updated (the task's lines replaced by a done line). The
+    experiment-switch rule moved into CLAUDE.md's permanent LLM-layer section: switches default to
+    production behaviour, a letter-changing experiment goes behind one so its same-day control runs
+    on the same code, and a default change needs the owner's OK.
+  - docs/agent-optimisation-plan.md §7: E1 and E3 marked not kept, an E8 row added; its Decision log
+    points here.
+  - future_work/ (indexed): `should-address-tier-thin-writing.md` (E3's results and untested ideas:
+    pair the tier with E5's example rules, a short skills-clause cover, a capped tier),
+    `checker-strict-on-supported-rows.md` (E8's idea, with why it is low value now: 47 of 50 judge
+    misses are optional rows), `match-profile-stable-gap-rows.md` (E1's 9 stable G rows: tool
+    over-crediting or a strict key, the owner's row-by-row call).
+  - Manual checks: the TEST-env tier check is struck through as not needed (E3 not kept; the tier is
+    off and covered by stub-LLM tests); the REAL-env check was only for a kept E3.
+  - Final full suite **2561 passed** (baseline 2447); `js_globals.py --check` OK. No existing test
+    weakened (one pinned tuple gained `"switches"`, step 1). Total Gemini spend for the task:
+    **$14.96** (E1 $1.03, E8 $1.02, E3 $12.91); judging on the subscription.

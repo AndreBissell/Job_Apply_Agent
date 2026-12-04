@@ -360,13 +360,14 @@ Ranked by expected gain against what it costs to find out. E1 to E3 are specifie
 | # | Change | Hypothesis | Expected effect | Cost to run | Pass / fail rule (fixed now) |
 |---|---|---|---|---|---|
 | D-A | Default engine `workflow` | The agent decides nothing | -$0.016 now, -$0.032 from 2027, -128 s; score unchanged | $0, a setting | A decision, not an experiment (§10) |
-| E1 | `match_profile`: fewer gaps called partial | An explicit "same activity or not" test, or more thinking, cuts over-crediting | 11 over-credited gaps down to 5 or fewer; about 5 of 12 revisions gone (-15% cost); fewer stretches | about $1.30 to $1.70 Gemini, **no judge** | §9.1 |
+| E1 | `match_profile`: fewer gaps called partial. **Outcome 2026-12-03: not kept** (c9; wrong gaps were already rare, `explain` gained nothing; docs/missed-req-optimise-plan.md) | An explicit "same activity or not" test, or more thinking, cuts over-crediting | 11 over-credited gaps down to 5 or fewer; about 5 of 12 revisions gone (-15% cost); fewer stretches | about $1.30 to $1.70 Gemini, **no judge** | §9.1 |
 | E2 | Flex PayGo | Background letters tolerate slower calls | -50% cost; slower by an unknown amount | about $0.40 Gemini, **no judge** | §9.2 |
-| E3 | Replay harness, noise floor, and a "should address" plan tier | Requiring important backed mentions removes most missed rows without hurting the rest | Missed rows 15 down to 7 or fewer; +0.3 points a letter [G]; +$0.01 to $0.03 a letter | about $7.80 Gemini, 2 judge panels | §9.3 |
+| E3 | Replay harness, noise floor, and a "should address" plan tier. **Outcome 2026-12-04 (the tier): not kept** (c12, c13 vs same-day control c11: missed rows fell, weak examples + mix-ups rose as much, points level; switch `LETTER_SHOULD_ADDRESS` stays off; docs/missed-req-optimise-plan.md). The replay harness is not built | Requiring important backed mentions removes most missed rows without hurting the rest | Missed rows 15 down to 7 or fewer; +0.3 points a letter [G]; +$0.01 to $0.03 a letter | about $7.80 Gemini, 2 judge panels | §9.3 |
 | E4 | Writer thinking `medium` (arm 2: 3.8 Flash at `high` as writer) | High thinking re-derives a plan it was given | -$0.03 to -$0.06 a letter; points within noise | about $3.90 Gemini per arm, 1 panel per arm | Mean points not below the control by more than the noise threshold T from E3; code gates 17 of 17; cost per letter down by at least $0.03. Arm 2 also gives a tested fallback if the preview model is retired. |
 | E5 | Writer rules v4: four general rules (§8) | The prompt's own wording and slots cause the stock patterns, thin links, ad-only reasons, weak examples and mix-ups | Screen: stock hits and cross-letter repeats down by a third. Confirm: +0.5 points a letter [G] | Screen about $2 per rule (draft 1 only, code metrics, no judge); confirm about $3.90 + 1 panel | Screen, per rule: its own code measure improves and no other code measure worsens. Confirm, the bundle: mean points above the control by more than T; untrue count not up by more than 2. |
 | E6 | `check_claims` replayed on the 17 judged letters | Telling the checker that "what an experience gave or taught me" is a claim raises recall | Catches 4 or more of the judge's 8 flags | about $0.35 per arm, **no judge** (the judged baseline is the labelled set) | At least 4 of 8 judge flags caught, and no more than 2 new failures among the 11 letters the judge found clean, in each of two repeat runs |
 | E7 | Edits on the mid tier; length trims as their own small call | A narrow edit does not need the strongest model | -$0.04 to -$0.06 a letter | Replay of the 7 real revisions of this run, about $0.15, code checks only; then confirmed inside the next judged run | Every replayed edit fixes its failed check, breaks no other check, and changes at most 5 percentage points more of the words than the Pro revision of the same draft did |
+| E8 | `check_requirements`: the judge's "addressed" test (added 2026-12-03 in docs/missed-req-optimise-plan.md). **Outcome 2026-12-03: not kept** (c10; `strict` tripled false fails, and 47 of 50 judge-missed rows are optional rows the checker never blocks on) | The checker passes rows the judge calls missed | Fewer missed rows | about $1.50 Gemini, **no judge** | docs/missed-req-optimise-plan.md step 4 |
 
 Free analyses that need no go-ahead and are worth doing before E3: (a) count, per dev ad, how
 many rows the new tier would add; (b) re-read `letter_metrics` C4 (98 phrases repeated across 3
@@ -584,3 +585,9 @@ later writer experiment needs.
 - **2026-11-11. Not verified.** Flex support for 3.8 Flash and 3.1 Flash-Lite, and whether trial
   credits cover Flex. The live Google pricing tables (search summaries only). Writer run-to-run
   noise (E3 arm A measures it). Every [G] in this document.
+- **2026-12-04. Missed rows (E1, E8, E3 tier) done, none kept.** Run under
+  docs/missed-req-optimise-plan.md (branch `missed-req-optimise`): E1 c9, E8 c10, E3 tier c12 and its
+  supported-rows retry c13 against the same-day control c11. §7 marked. Every change stays in the
+  code behind an env switch at today's behaviour (`app/llm/letter/switches.py`). Follow-ups in
+  `future_work/` (should-address-tier-thin-writing, checker-strict-on-supported-rows,
+  match-profile-stable-gap-rows).

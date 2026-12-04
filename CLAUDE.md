@@ -32,7 +32,7 @@ LLM agent's cost and quality bottlenecks are and how to optimise them.
 Overview: README.md. Architecture: docs/ARCHITECTURE.md. DB design: docs/database-schema.md.
 
 
-## Now (updated 2026-11-24)
+## Now (updated 2026-12-04)
 
 - **Stage: optimising the cover-letter agent** — higher judge-v1 scores, lower cost per letter.
   Plan: docs/agent-optimisation-plan.md (DRAFT v0.1, branch `cost_perform_analysis`). Every
@@ -50,10 +50,9 @@ Overview: README.md. Architecture: docs/ARCHITECTURE.md. DB design: docs/databas
   c8 came out +0.70 above c7 (p 0.016), a possible run-day effect, so run an experiment's control on the
   same day as its arm (the same-day c6 + c7 draw is optional: future_work/same-day-baseline-draw.md).
   Step 7 (replay A/A) still needs the `replay` tool (not built).
-- **Next: missed rows** (docs/missed-req-optimise-plan.md, branch `missed-req-optimise`): E1 match_profile,
-  E8 checker definition, E3 should-address tier. Steps 0-4 done: E1 not kept (c9); E8 not kept (c10:
-  47 of 50 judge-missed rows are optional rows the checker never blocks on); env switches built
-  (app/llm/letter/switches.py, saved in run.json + checkpoints). Next: step 5 (E3 tier code, free).
+- **Missed rows done 2026-12-04** (docs/missed-req-optimise-plan.md, branch `missed-req-optimise`, not
+  merged yet): E1, E8 and the E3 tier all not kept (c9, c10; c12 + c13 vs same-day control c11). Next:
+  the owner's pick from docs/agent-optimisation-plan.md §7.
 
 Open manual checks (the owner drives them; each list is at the end of its plan):
 - Letter rewrite + letter date — docs/letter-rewrite-plan.md
@@ -237,7 +236,11 @@ the local throttle: LLM_RPM=8. Exactly two pools, both `max_workers=1` (a test g
 
 Letter engines: `letter_engine` defaults to `agent` (owner's decision, for the agent
 experience); `workflow` is the fallback and must keep working through the same gap-policy
-hook. Production entry points: app/llm/letter/production.py and engines.py. A run's best
+hook. Production entry points: app/llm/letter/production.py and engines.py. Experiment switches (app/llm/letter/switches.py:
+`LETTER_MATCH_VARIANT`, `LETTER_CHECK_VARIANT`, `LETTER_CHECK_TIER`, `LETTER_SHOULD_ADDRESS`) each
+default to production behaviour (none adopted yet) and are saved in run.json and checkpoints. A
+letter-changing experiment goes behind such a switch, so its same-day control runs on the same code;
+changing a default changes production letters and needs the owner's OK. A run's best
 draft lands in `generated_content`, clean or flagged. Pipeline settings: `letter_loop_enabled`,
 `letter_loop_min_score`; the effective bar is the HIGHER of it and `auto_cover_letter_min_score`.
 

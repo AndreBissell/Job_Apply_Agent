@@ -5,6 +5,19 @@ one block per milestone.
 
 ---
 
+## 2026-12-04 — Missed rows: E1 match_profile, E8 checker, E3 SHOULD ADDRESS tier — DONE, none kept
+
+- Branch `missed-req-optimise`. Plan `docs/missed-req-optimise-plan.md` (v1.0; full Decision log).
+- Env switches (`app/llm/letter/switches.py`, saved in run.json and checkpoints): `LETTER_MATCH_VARIANT`, `LETTER_CHECK_VARIANT`, `LETTER_CHECK_TIER`, `LETTER_SHOULD_ADDRESS`. All stay at today's behaviour; the variants stay in the code, pinned by tests.
+- E1 (`ad01fec`, `3889723`): `explain` / `second_look` prompts + `letter_lab.py match-score`. Wrong gaps were already rare (~1 a run); `explain` gained nothing. **c9, not kept.** $1.03.
+- E8 (`9b95402`, `2e0fe58`): `strict` checker + `letter_lab.py req-check` on 51 judged letters. Halved false passes but tripled false fails; 47 of 50 judge-missed rows are optional rows the checker never blocks on. **c10, not kept.** $1.02.
+- E3 (`45777dd`, `c53a02c`, `eafd76e`, `47b6fc9`): the SHOULD ADDRESS tier. Against the same-day control c11 (7.97 points, 0.82 missed rows a letter): tier `1` (**c12**) 0.26 missed rows but weak examples + mix-ups 8.5 → 22, points 7.89; retry `supported` (**c13**) 0.62 missed rows, weak + mix-ups 19.5, points 7.77. Both fail; **not kept**, the switch stays `0`. Gemini $12.91, judging on the subscription.
+- Tool fix: the checkpoint privacy guard now accepts split answer-key rows (`R1b`).
+- Follow-ups in future_work/: should-address-tier-thin-writing, checker-strict-on-supported-rows, match-profile-stable-gap-rows.
+- Tests: pytest 2447 → 2561, no existing test weakened (one pinned tuple gained `"switches"`, step 1).
+
+---
+
 ## 2026-12-03 — E4 writer thinking `medium` kept (c7); quality gate v1; writer noise measured (c8) — DONE
 
 - Branch `writer-thinking`. Plans `docs/agent-optimisation-plan.md` (E4), `docs/quality-gate-plan.md`, `docs/judge-noise-plan.md`.
