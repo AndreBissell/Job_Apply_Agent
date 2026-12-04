@@ -630,3 +630,46 @@ statuses (E1) that decide which rows enter it. E1 and E8 need no writer and no j
     on with 1 miss (clean, warning), on with 2 misses (revises to the draft cap, flagged), and every
     E1 / E8 / E3 switch away from its default at once. No existing test changed. Full suite **2555
     passed** (2513 + 42); `js_globals.py --check` OK.
+- **2026-12-04. Step 6: E3 judged run (paid; the owner's go-ahead of 2026-12-03 for steps 6+).**
+  - **Runs** (commit 45777dd, engine agent, c7's thinking medium / medium / low, E1 and E8 switches at
+    `control` / `small` since neither was kept): control `dev-agent-e3-ctrl-a` + `-b`
+    (`LETTER_SHOULD_ADDRESS=0`) and tier arm `dev-agent-e3-tier-a` + `-b` (`=1`); each half's two arms ran
+    side by side, 34 letters, 0 errors. Half a was cut by a laptop shutdown (control 4 of 9 done, tier 3 of
+    9) and resumed with `--resume` the next morning; both arms were cut and resumed together, so the
+    pairing holds apart from one control letter (`seek-95085104`) written the evening before.
+  - **Judged together** at the owner's request: all four halves (`e3-ctrl-a-1`, `e3-ctrl-b-1`,
+    `e3-tier-a-1`, `e3-tier-b-1`) started at the same time, judge v1 (pinned CLI 2.1.317), A + B,
+    `v2-check` clean, merged `--estimator ab-mean`.
+  - **Checkpoints:** **c11** = the same-day control (`--not-kept`, no verdict; below F1, one serious
+    untrue claim, and F10, 16 letters with no personal reason, as today's settings, recorded as is).
+    **c12** = the tier arm, `--verdict fail --not-kept`. `compare c11 c12`, `compare c7 c12` (both
+    `--gate v1`) and `history` written.
+  - **Pass rule (c12 against c11):**
+
+    | Guard | Control c11 | Tier arm c12 | Limit | Result |
+    |---|---|---|---|---|
+    | 1. Missed-row instances / letter | 0.82 | **0.26** | ≤ 0.41, ≥ 6 ads better, ≤ 2 worse | **pass** (7 better, 2 worse) |
+    | 2. Points, mean d | 7.97 | 7.89 | d ≥ −0.25 | **pass** (−0.08, within noise) |
+    | 3a. Untrue instances | 3 | 2 | ≤ control + 2 | **pass** |
+    | 3b. Weak examples + mix-ups | 4 + 4.5 = 8.5 | 13 + 9 = **22** | ≤ control + 3 = 11.5 | **FAIL** |
+    | 4. Words / cost | 0 over 340; $0.1856 | 0 over 340; $0.2135 | none over 340; ≤ +$0.03 | **pass** (+$0.0278) |
+
+  - **What the tier did:** it cut missed rows by two thirds (beyond noise, T 0.36), but the rows it
+    pulled in were written thinly: weak examples rose 0.24 → 0.76 a letter and mix-ups 0.26 → 0.53
+    (both beyond noise). The two roughly cancel in points (−0.08), so the tier traded one problem for
+    another. Free per-ad count (weak + mix-up, arm − control): +1.5 a letter on the 5 ads with 2 or
+    more partial tier rows, +0.7 on the other 12. So partial rows are the larger part, but
+    supported-only ads rose too.
+  - Also seen: F9 (weak examples) sits at its floor in c12 (13 of ≤ 13; high 6 of ≤ 6), and gate line 7
+    (weak example vs c6) is CHECK; cost line 10 WARN (+$0.033 vs c7 + c8). Gemini spend for the four
+    runs **$9.55** (control $4.41, tier arm $5.14), plus the part of one letter lost per arm at the
+    shutdown.
+  - **Tool fix on the way (`scripts/eval_checkpoints.py`):** the checkpoint privacy guard refused c12
+    because a letter missed row `R1b`. Answer key v2 splits one row of `seek-94932262` as R1 + R1b, and
+    the guard's row pattern was `R\d{1,3}`; no earlier letter had missed a split row. The pattern is now
+    `R\d{1,3}[a-z]?` (as `_CHECK_ID` already was) and `_row_num` sorts R1b right after R1. Still a
+    plain id, so the guard's purpose is unchanged. New test
+    `test_privacy_guard_accepts_a_split_row_id_and_sorts_it_after_its_base`; no test changed. Nothing
+    frozen (judge, standard, `letter_points.py`, keys, gate) was touched.
+  - **Verdict: fail, guard 3 only.** Per the plan: one retry of the E3 arm with the tier narrowed to
+    supported rows (`LETTER_SHOULD_ADDRESS=supported`), which needs a new go-ahead.

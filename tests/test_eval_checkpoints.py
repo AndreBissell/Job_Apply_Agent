@@ -166,6 +166,18 @@ def test_privacy_guard_refuses_unknown_keys_and_text_values(mutate):
         ec.check_allowlist(cp)
 
 
+def test_privacy_guard_accepts_a_split_row_id_and_sorts_it_after_its_base():
+    """Answer key v2 splits a row as R1 + R1b (missed-req plan step 6); still a plain id."""
+    cp = _build()
+    cp["letters"][0]["missed_row_ids"] = ["R1", "R1b", "R10"]
+    ec.check_allowlist(cp)
+    for bad in ("R1 b", "R1bc", "R1B", "Rb"):
+        cp["letters"][0]["missed_row_ids"] = [bad]
+        with pytest.raises(ec.CheckpointError, match="privacy guard"):
+            ec.check_allowlist(cp)
+    assert sorted(["R10", "R1b", "R2", "R1"], key=ec._row_num) == ["R1", "R1b", "R2", "R10"]
+
+
 def test_append_refuses_a_checkpoint_the_guard_refuses(tmp_path):
     cp = _build()
     cp["letters"][0]["company"] = "Acme"

@@ -62,7 +62,10 @@ xychart-beta
 
 Experiments that were tried and not adopted, against their parent (failures stay on record, D4).
 
-None yet.
+| Checkpoint | Date | Experiment | Verdict | Note | Parent | Points | $ / letter | Seconds / letter | Missed rows / letter | Untrue / letter | Floors |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| c11 | 2026-12-04 | E3 | none | same-day control for E3: c7's settings (writer thinking medium), every switch at its default; written and judged alongside the tier arm (half a split across a laptop shutdown, both arms alike). Below F1 and F10: today's settings, not a change, so recorded as is | c7 | +0.75, beyond noise (T 0.51) | +$0.0292, within noise (T $0.0480) | +65, within noise (T 67) | -0.53, beyond noise (T 0.44) | -0.24, within noise (T 0.47) | **below F1, F10** (gate v1) |
+| c12 | 2026-12-04 | E3 | fail | E3 tier on (LETTER_SHOULD_ADDRESS=1), supported + partial important mentions; vs c11: missed rows 0.82 -> 0.26/letter (7 better, 2 worse) PASS, points -0.08 PASS, untrue 3 -> 2 PASS, weak + mix-up 8.5 -> 22 FAIL (cap 11.5), 0 over 340 words and cost +$0.028 PASS. Fails guard 3 only: plan says one retry with the tier narrowed to supported rows | c7 | +0.67, beyond noise (T 0.51) | +$0.0571, beyond noise (T $0.0480) | +94, beyond noise (T 67) | -1.09, beyond noise (T 0.44) | -0.29, within noise (T 0.47) | **below F1, F10** (gate v1) |
 
 ## 4. Measure checkpoints
 
