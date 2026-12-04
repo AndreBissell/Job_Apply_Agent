@@ -15,7 +15,8 @@ requirement. The writer, the reviser and ``check_requirements`` all read it, so
                    check_requirements BLOCKS if one is missing
     should_address important mentions the profile supports, fully or partly, with
                    more than a skill listing (docs/missed-req-optimise-plan.md, E3).
-                   OFF unless LETTER_SHOULD_ADDRESS=1, and then empty. When on:
+                   OFF unless LETTER_SHOULD_ADDRESS=1 (or =supported: supported
+                   rows only), and then empty. When on:
                    2 or more missing BLOCK, exactly 1 is a warning
     may_use        other supported/partial mentions and implied items, and anything
                    backed only by listed skills: use if they fit, never required
@@ -66,8 +67,9 @@ def must_cover(state: LetterState) -> list[Requirement]:
 
 
 def should_address_on() -> bool:
-    """LETTER_SHOULD_ADDRESS is 1. An unknown value raises (switches.SwitchError)."""
-    return switches.value(SHOULD_SWITCH) == "1"
+    """The tier is on: LETTER_SHOULD_ADDRESS is 1 (supported and partial rows) or supported
+    (supported rows only, the plan's step 6 retry). An unknown value raises (switches.SwitchError)."""
+    return switches.value(SHOULD_SWITCH) != "0"
 
 
 def should_address(state: LetterState) -> list[Requirement]:
@@ -76,10 +78,11 @@ def should_address(state: LetterState) -> list[Requirement]:
     so every caller then behaves exactly as before the tier existed."""
     if not should_address_on():
         return []
+    statuses = ("supported",) if switches.value(SHOULD_SWITCH) == "supported" else _COVERED
     required = {r.id for r in must_cover(state)}
     return [
         r for r in state.requirements
-        if r.status in _COVERED
+        if r.status in statuses
         and not _left_out(r)
         and not listing_only(r)
         and r.letter_role == "mention"

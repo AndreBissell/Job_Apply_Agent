@@ -1413,6 +1413,12 @@ def _side_section(rows: list[dict]) -> list[str]:
     return lines
 
 
+def _tier_label(value: str) -> str:
+    """LETTER_SHOULD_ADDRESS as the loop report shows it."""
+    return {"0": "off", "1": "on (supported + partial rows)", "supported": "on (supported rows only)"}.get(
+        value, value)
+
+
 def cmd_loop_report(args) -> int:
     run_dir = RUNS_DIR / args.run_id
     if not (run_dir / "states").exists():
@@ -1422,8 +1428,9 @@ def cmd_loop_report(args) -> int:
     mark = {True: "✓", False: "✗", None: "–"}
     lines = [
         f"# Revision loop: {args.run_id}", "",
-        f"SHOULD ADDRESS tier (LETTER_SHOULD_ADDRESS): {'on' if rows and rows[0]['should_tier'] == '1' else 'off'}"
-        + ("; per draft, `should-miss` lists the should-address ids found missing." if rows and rows[0]['should_tier'] == '1' else ""),
+        f"SHOULD ADDRESS tier (LETTER_SHOULD_ADDRESS): {_tier_label(rows[0]['should_tier'] if rows else '0')}"
+        + ("; per draft, `should-miss` lists the should-address ids found missing."
+           if rows and rows[0]["should_tier"] != "0" else ""),
         "",
         "Per draft: check_claims / check_requirements / style_lint (✓ pass, ✗ fail, – not run), word count, "
         "and the must-cover ids found missing. Per revision: share of words changed, must-cover items covered "

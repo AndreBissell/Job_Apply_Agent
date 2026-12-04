@@ -16,7 +16,8 @@ SWITCHES: dict[str, tuple[str, ...]] = {
     "LETTER_MATCH_VARIANT": ("control", "explain", "second_look"),
     "LETTER_CHECK_VARIANT": ("control", "strict"),
     "LETTER_CHECK_TIER": ("small", "mid"),
-    "LETTER_SHOULD_ADDRESS": ("0", "1"),
+    # supported: the tier narrowed to supported rows (E3 retry, missed-req plan step 6)
+    "LETTER_SHOULD_ADDRESS": ("0", "1", "supported"),
 }
 
 

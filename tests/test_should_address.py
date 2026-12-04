@@ -663,3 +663,44 @@ def test_engine_switch_on_two_should_misses_revise_then_stop_flagged(db, stub, s
     revise_call = [json.loads(line) for line in log.read_text().splitlines()
                    if json.loads(line)["task"] == "revise_letter"][0]
     assert "a MUST ADDRESS or SHOULD ADDRESS requirement the letter misses" in revise_call["user_content"]
+
+
+# ---------------------------------------------------------------------------
+# LETTER_SHOULD_ADDRESS=supported: the tier narrowed to supported rows (step 6 retry)
+# ---------------------------------------------------------------------------
+def test_supported_value_keeps_only_supported_rows_in_the_tier(sw):
+    sw.setenv(SWITCH, "supported")
+    assert guardrails.should_address_on()
+    assert _ids(guardrails.should_address(_bare())) == ["R3"]  # R10 is partial: back to MAY USE
+    assert _ids(guardrails.may_use(_bare())) == ["R6", "R8", "R9", "R10"]
+    assert _ids(guardrails.must_cover(_bare())) == ["R1", "R2"]
+
+
+def test_supported_value_writer_and_checker(db, fake, sw):
+    sw.setenv(SWITCH, "supported")
+    state, ctx = _fresh(db)
+    text = gen.writer_context(state, ctx)
+    should, may = text.index("SHOULD ADDRESS (with this evidence):"), text.index("MAY USE if it fits")
+    assert "- R3 " in text[should:may] and "- R10 " in text[may:]
+    assert gen._SHOULD_RULE in gen.writer_rules()
+    state, s = _check(db, fake, _items("R1", "R2"))  # R3 and R10 missed; only R3 is in the tier
+    check = state.latest_draft.checks["requirements"]
+    assert s["passed"] and check.warnings == [SHOULD_3] and s["should_uncovered"] == ["R3"]
+    assert s["should_address"] == 1
+
+
+@pytest.mark.parametrize("engine", ["workflow", "agent"])
+def test_engine_supported_value_end_to_end(db, stub, sw, engine):
+    sw.setenv(SWITCH, "supported")
+    stub(_coverage("R1"))  # R2 (supported) is the only tier row: one miss is a warning
+    res = _run(engine, db, sw)
+    assert res.status == "done" and res.clean, res
+    assert _ids(guardrails.should_address(res.state)) == ["R2"]
+    assert res.state.latest_draft.checks["requirements"].warnings == ["R2 should be addressed: 'Cloud deployment'"]
+
+
+def test_letter_lab_labels_each_tier_value(sw):
+    lab = _load_script("letter_lab")
+    assert lab._tier_label("0") == "off"
+    assert lab._tier_label("1") == "on (supported + partial rows)"
+    assert lab._tier_label("supported") == "on (supported rows only)"

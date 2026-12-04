@@ -150,7 +150,7 @@ default means the variant is kept (owner confirms first).
 | `LETTER_MATCH_VARIANT` | `control`, `explain`, `second_look` | `match_profile.py` |
 | `LETTER_CHECK_VARIANT` | `control`, `strict` | `check_requirements.py` |
 | `LETTER_CHECK_TIER` | `small`, `mid` | `check_requirements.py` (the tool's `tier`) |
-| `LETTER_SHOULD_ADDRESS` | `0`, `1` | `guardrails.py` (`should_address` returns `[]` when off) |
+| `LETTER_SHOULD_ADDRESS` | `0`, `1`, `supported` (the step 6 retry: supported rows only) | `guardrails.py` (`should_address` returns `[]` when off) |
 
 - `letter_lab.py run`, `match-score` and `req-check` record all four in `run.json` settings.
   `checkpoint` copies them into the checkpoint's `settings`.
@@ -673,3 +673,9 @@ statuses (E1) that decide which rows enter it. E1 and E8 need no writer and no j
     frozen (judge, standard, `letter_points.py`, keys, gate) was touched.
   - **Verdict: fail, guard 3 only.** Per the plan: one retry of the E3 arm with the tier narrowed to
     supported rows (`LETTER_SHOULD_ADDRESS=supported`), which needs a new go-ahead.
+  - **Retry code (free, 2026-12-04):** `LETTER_SHOULD_ADDRESS` gains `supported`: the same tier, writer
+    rule, checker rule (2+ missing fail) and reviser text, but only rows the profile **fully** supports
+    join it; partial important mentions go back to MAY USE. Nothing else changes, so the retry tests
+    the one thing the per-ad count pointed at. `letter_lab loop-report` labels the three values. New
+    tests (5): the tier and `may_use` under `supported`, the writer and checker, both engines end to end,
+    the report label. No test changed.
