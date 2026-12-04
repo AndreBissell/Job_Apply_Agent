@@ -413,8 +413,10 @@ statuses (E1) that decide which rows enter it. E1 and E8 need no writer and no j
 - [x] E8: variants and `req-check` built and tested; runs done with go-ahead; measure checkpoint
       written; kept or not, with the reason. (c10, not kept; strict/mid run 2 skipped by the cost
       guard, see the Decision log.)
-- [ ] E3: tier built and tested; same-day judged runs done with go-ahead; checkpoints with
-      `--gate v1`; `compare` and `history` regenerated; kept or not, with the reason.
+- [x] E3: tier built and tested; same-day judged runs done with go-ahead; checkpoints with
+      `--gate v1`; `compare` and `history` regenerated; kept or not, with the reason. (c11 control,
+      c12 tier fail on guard 3, c13 supported-rows retry fail on guards 1 and 3: not kept, the
+      switch stays off; see the Decision log.)
 - [x] With every switch at its default, production behaviour is unchanged, pinned by tests (the
       golden writer context, `must_cover`, `_flags`). (`tests/test_should_address.py`, step 5.)
 - [x] Both engines (`agent`, `workflow`) pass their tests with the switches on and off. (Stub-LLM
@@ -679,3 +681,43 @@ statuses (E1) that decide which rows enter it. E1 and E8 need no writer and no j
     the one thing the per-ad count pointed at. `letter_lab loop-report` labels the three values. New
     tests (5): the tier and `may_use` under `supported`, the writer and checker, both engines end to end,
     the report label. No test changed.
+- **2026-12-04. Step 6 retry: E3 with the tier narrowed to supported rows (paid; the owner's new
+  go-ahead of 2026-12-04).**
+  - **Runs** (commit eafd76e, the same settings as c12 except `LETTER_SHOULD_ADDRESS=supported`, saved
+    in each `run.json`): `dev-agent-e3-sup-a` + `-b`, 17 letters, 0 errors, written the same day as
+    the c11 control. Both halves were judged together (`e3-sup-a-1`, `e3-sup-b-1`): judge v1 (pinned
+    CLI 2.1.317), A + B, `v2-check` clean, `--estimator ab-mean`. Gemini spend **$3.36**.
+  - **Checkpoint c13** (`--verdict fail --not-kept`, the same rule as c12); `compare c11 c13`,
+    `compare c7 c13` (both `--gate v1`) and `history` (14 checkpoints) written. c13 meets every gate v1
+    floor.
+  - **Pass rule (c13 against c11):**
+
+    | Guard | Control c11 | Retry c13 | Limit | Result |
+    |---|---|---|---|---|
+    | 1. Missed-row instances / letter | 0.82 | 0.62 | ≤ 0.41, ≥ 6 ads better, ≤ 2 worse | **FAIL** (6 better, 2 worse, but not halved) |
+    | 2. Points, mean d | 7.97 | 7.77 | d ≥ −0.25 | **pass** (−0.20, within noise) |
+    | 3a. Untrue instances | 3 | 4 | ≤ control + 2 | **pass** |
+    | 3b. Weak examples + mix-ups | 4 + 4.5 = 8.5 | 11 + 8.5 = **19.5** | ≤ control + 3 = 11.5 | **FAIL** |
+    | 4. Words / cost | 0 over 340; $0.1856 | 0 over 340; $0.1977 | none over 340; ≤ +$0.03 | **pass** (+$0.0121) |
+
+  - **What narrowing did:** the tier carried 1.71 rows a letter (52 → 29 rows over 17 ads, from the
+    saved states; c12 had 3.06). Judge-missed rows by answer-key type (free count from the
+    checkpoints' `missed_row_ids`, the union of graders A and B):
+
+    | Row type | c11 control | c12 tier (1) | c13 tier (supported) |
+    |---|---|---|---|
+    | must-cover | 1 | 1 | 1 |
+    | important mention, supported (in both tiers) | 7 | 1 | 1 |
+    | important mention, partial (in the `1` tier only) | 8 | 2 | 9 |
+    | listing-only | 0 | 1 | 0 |
+
+    So the tier fixes supported rows either way (7 → 1). Narrowing gave back the partial-row gain
+    (2 → 9 missed), which is why guard 1 fails. But weak examples + mix-ups hardly fell (22 → 19.5;
+    weak 0.24 → 0.65 a letter and mix-ups 0.26 → 0.50, both beyond noise). The thin writing is not
+    mainly the partial rows: asking the writer to cover more rows at all makes it squeeze them in.
+  - **The "back to E8" branch does not apply:** the judge missed only 1 supported tier row in c13,
+    so the checker is not passing the tier's rows that the judge then misses. The misses are rows
+    outside the tier.
+  - **Verdict: fail (guards 1 and 3). The plan's one retry is spent, so E3 is not kept and
+    `LETTER_SHOULD_ADDRESS` stays `0`** (no default changed). The switch and its code stay in place,
+    off by default and pinned by tests, for any later attempt (future_work, step 7).
