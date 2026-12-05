@@ -26,7 +26,31 @@ Decision log).
 - Background from E8 (same plan): 47 of 50 judge-missed rows were optional rows the checker never
   blocks on, so the misses come from what the writer is asked to cover, not from the check.
 
+**Where the thin writing comes from (free analysis, 2026-12-05).** From the judges' answers
+(A/B mean, counts and profile pointers only):
+
+| | c11 control | c12 tier `1` | c13 `supported` |
+|---|---|---|---|
+| Weak examples, low (delete test: a thin add-on line) | 3 | 7 | 5.5 |
+| Weak examples, high (swap test: a lower-rung example) | 1 | 7 | 5.5 |
+| Weak examples whose example is a tier row's evidence | 3 of 4 | **14 of 14** | 8 of 11 |
+| Mix-ups (all low) | 4.5 | 10.5 | 8.5 |
+
+For every weak example on tier evidence, the judge's "stronger" example was already in the
+writer's context (c12: 11.5 of 14 listed for the same row), and every one was evidence for a
+must-cover row, so the letter's main experience. The writer, told to cover a tier row "with its
+evidence, in a clause or a short sentence", used a secondary pointer as an add-on line instead
+of showing the row through the experience the paragraph already tells. That also explains the
+mix-ups: more experiences per paragraph. Scripts (not committed): weak_split.py, swap_split.py in
+the session scratchpad; rerun from the panels' answers with `grading_panel._answers`.
+
 **What would have to change first.** A way to cover a row without a thin example. Ideas, untested:
+- **first candidate (follows from the analysis above):** keep tier `1` (partial rows are where the
+  remaining misses are) and change only how a tier row is to be covered: show it through an
+  experience the letter already uses for a must-cover row when that experience backs it (another
+  part of it, which §7.5 says is not a mix-up), and never add a second, weaker example for a point
+  already shown. In the context, mark the tier row's evidence that is also must-cover evidence. Drop
+  "in a clause or a short sentence" and "tighten elsewhere" from the rule;
 - pair the tier with E5's example rules (docs/agent-optimisation-plan.md §8), so each covered row
   needs a concrete, correctly attributed example; run them together, against a same-day control;
 - let a row be covered in a short skills clause ("I also bring X from Y") rather than its own
