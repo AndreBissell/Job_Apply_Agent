@@ -16,7 +16,7 @@ from sqlalchemy.pool import StaticPool
 
 from app.db import Base
 from app.llm.client import BudgetExceededError
-from app.llm.letter import runner
+from app.llm.letter import guardrails, runner
 from app.llm.letter.runner import ToolError, execute_tool, finish_run, start_run
 from app.llm.letter.state import JobInfo, LetterState
 from app.llm.letter.tools import analyze_job as aj
@@ -390,6 +390,129 @@ def test_eligibility_evidence_is_never_cited_and_user_decisions_survive_a_rematc
     assert state.requirements[2].evidence == []
     assert state.requirements[0].user_decision.choice == "leave_out"
     assert state.pending_gaps() == []  # decided, so no longer blocking
+
+
+# ---------------------------------------------------------------------------
+# years-of-experience rows (app/llm/letter/years.py)
+# ---------------------------------------------------------------------------
+@pytest.mark.parametrize("text, years", [
+    ("At least 2-3 years' experience in software development, including C#", 2),
+    ("Around 3+ years’ experience in software engineering", 3),
+    ("5+ years of commercial software development experience", 5),
+    ("2–5 years' experience in software quality assurance", 2),
+    ("Minimum 2 years' experience in industry", 2),
+    ("Five plus years working in data engineering", 5),
+    ("3 years+ experience in React", 3),
+    ("Available for a 2-year contract starting in 2027", None),
+    ("Available for a 2 year contract in Brisbane, experience a plus", None),
+    ("A degree in software, or 1-2 years' commercial experience", None),  # one way among others
+    ("Graduated within the last 2 years, with project experience", None),
+    ("Experience with Python", None),
+    ("3 years of study in IT", None),  # no experience wording
+])
+def test_years_asked_reads_the_least_years_a_row_asks_for(text, years):
+    from app.llm.letter.years import years_asked
+
+    assert years_asked(text) == years
+
+
+def test_span_years_counts_overlaps_once():
+    from app.llm.letter.years import span_years
+
+    d = datetime.date
+    assert span_years([(d(2020, 1, 1), d(2022, 1, 1)), (d(2021, 1, 1), d(2023, 1, 1))]) == pytest.approx(3.0, abs=0.01)
+    assert span_years([]) == 0
+
+
+def _years_profile(db):
+    """A fake grad: a 3-month dev internship and five years of retail work."""
+    db.add_all([
+        Experience(id=13, user_id=1, experience_type="job", title="Team Member", organization="ShopCo",
+                   start_date=datetime.date(2020, 12, 1), end_date=datetime.date(2026, 6, 1),
+                   description="Served customers at the checkout."),
+        Experience(id=14, user_id=1, experience_type="job", title="Software Intern", organization="Acme",
+                   start_date=datetime.date(2024, 11, 1), end_date=datetime.date(2025, 2, 1),
+                   description="Built an internal dashboard in C#."),
+    ])
+    db.commit()
+
+
+def _years_rows(db, fake_llm):
+    _years_profile(db)
+    fake_llm.by_task["analyze_job"] = _analysis([
+        _req(1, "2+ years' experience in software development", "essential", "headline"),
+        _req(2, "2+ years' customer service experience", "essential", "headline"),
+        _req(3, "Build REST APIs", "essential", "headline"),
+    ])
+    return _analysed(db, fake_llm)
+
+
+def test_years_rows_are_counted_from_the_dates_of_the_same_kind_of_work(db, fake_llm):
+    state, ctx = _years_rows(db, fake_llm)
+    fake_llm.by_task["match_profile"] = {"matches": [
+        {"id": "R1", "status": "partial", "evidence": ["experience:14#s1"], "note": "internship",
+         "years_from": ["experience:14#s1"]},  # a sentence pointer counts its whole role
+        {"id": "R2", "status": "supported", "evidence": ["experience:13#s1"], "note": "retail",
+         "years_from": ["[experience:13]", "skill:7"]},  # a skill is not a role: not counted
+        {"id": "R3", "status": "supported", "evidence": ["experience:12#s1"], "note": "ok", "years_from": []},
+    ]}
+    result = execute_tool(ctx, state, "match_profile", mp.match_profile)
+
+    prompt = fake_llm.calls[-1]["user"]
+    assert "R1 [essential / headline] (asks 2+ years) 2+ years' experience in software development" in prompt
+    assert "R3 [essential / headline] Build REST APIs" in prompt
+    r1, r2, r3 = state.requirements
+    assert (r1.years_asked, r1.years_shown) == (2, pytest.approx(0.25, abs=0.01))
+    assert (r2.years_asked, r2.years_shown) == (2, pytest.approx(5.5, abs=0.01))
+    assert (r3.years_asked, r3.years_shown) == (None, None)
+    assert result.summary["years"]["R1"]["asked"] == 2
+    assert any("skill:7" in c for c in result.summary["corrections"])
+
+    # The internship can't make two years of development: not required, but still usable.
+    # Five years of retail meet "2+ years' customer service": still required.
+    assert [r.id for r in guardrails.must_cover(state)] == ["R2", "R3"]
+    assert [r.id for r in guardrails.may_use(state)] == ["R1"]
+
+
+def test_other_work_never_counts_toward_development_years(db, fake_llm):
+    """The model names the roles; code only counts the ones named. Retail work left out
+    of years_from adds nothing, however long."""
+    state, ctx = _years_rows(db, fake_llm)
+    fake_llm.by_task["match_profile"] = _matches(  # an answer with no years_from at all
+        ("R1", "partial", ["experience:14#s1"], "internship"),
+        ("R2", "supported", ["experience:13#s1"], "retail"),
+        ("R3", "supported", ["experience:12#s1"], "ok"),
+    )
+    execute_tool(ctx, state, "match_profile", mp.match_profile)
+    assert [r.years_shown for r in state.requirements] == [0, 0, None]
+    assert [r.id for r in guardrails.must_cover(state)] == ["R3"]
+
+
+def test_writer_is_told_a_short_years_row_is_optional_and_not_to_claim_the_years(db, fake_llm):
+    from app.llm.letter.tools.generate import _req_line
+
+    state, ctx = _years_rows(db, fake_llm)
+    fake_llm.by_task["match_profile"] = {"matches": [
+        {"id": "R1", "status": "partial", "evidence": ["experience:14#s1"], "note": "internship",
+         "years_from": ["experience:14"]},
+        {"id": "R2", "status": "gap", "evidence": [], "note": "none", "years_from": []},
+        {"id": "R3", "status": "supported", "evidence": ["experience:12#s1"], "note": "ok", "years_from": []},
+    ]}
+    execute_tool(ctx, state, "match_profile", mp.match_profile)
+    head = _req_line(ctx, state.requirements[0], with_evidence=False)[0]
+    assert "ASKS 2+ YEARS" in head and "about 3 months" in head and "never state or imply years" in head
+
+
+def test_rows_without_years_fields_keep_their_old_place():
+    """Answer-key rows and states matched before years counting have no years fields:
+    must_cover treats them exactly as before (the judge's packet reads must_cover)."""
+    from types import SimpleNamespace
+
+    from app.llm.letter.state import Requirement
+
+    r = Requirement(id="R1", text="3+ years' experience in Java", importance="essential",
+                    letter_role="headline", status="partial", evidence=["experience:1#s1"])
+    assert guardrails.must_cover(SimpleNamespace(requirements=[r])) == [r]
 
 
 # ---------------------------------------------------------------------------

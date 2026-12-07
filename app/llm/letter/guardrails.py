@@ -11,10 +11,12 @@ requirement. The writer, the reviser and ``check_requirements`` all read it, so
 "what the letter must cover" can't mean three different things:
 
     must_cover     headline items, and essential mentions, the profile supports
-                   (fully or partly) with more than a skill listing.
+                   (fully or partly) with more than a skill listing, except
+                   years-of-experience rows the profile's dates fall short of.
                    check_requirements BLOCKS if one is missing
-    may_use        other supported/partial mentions and implied items, and anything
-                   backed only by listed skills: use if they fit, never required
+    may_use        other supported/partial mentions and implied items, anything
+                   backed only by listed skills, and years rows the dates fall
+                   short of: use if they fit, never required
     do_not_claim   gaps and anything the user chose to leave out: not mentioned,
                    not written around
     eligibility    not_for_letter items: never in the letter (a job-card note)
@@ -42,13 +44,27 @@ def listing_only(r: Requirement) -> bool:
     return bool(r.evidence) and all(p.startswith("skill:") for p in r.evidence)
 
 
+def short_on_years(r: Requirement) -> bool:
+    """A years-of-experience row ("3+ years in software engineering") that the profile's
+    roles of the same kind of work, by their dates, don't reach (app/llm/letter/years.py).
+    The letter can't meet it without stretching, so it is never required: requiring it
+    made 32 of 52 requirement revisions chase rows the answer key calls gaps, half of them
+    still missing after the rewrite (revision-optimisation-2 plan, step 2)."""
+    return r.years_asked is not None and (r.years_shown or 0.0) < r.years_asked
+
+
+def _required_role(r: Requirement) -> bool:
+    return r.letter_role == "headline" or (r.letter_role == "mention" and r.importance == "essential")
+
+
 def must_cover(state: LetterState) -> list[Requirement]:
     return [
         r for r in state.requirements
         if r.status in _COVERED
         and not _left_out(r)
         and not listing_only(r)
-        and (r.letter_role == "headline" or (r.letter_role == "mention" and r.importance == "essential"))
+        and not short_on_years(r)
+        and _required_role(r)
     ]
 
 
@@ -58,7 +74,10 @@ def may_use(state: LetterState) -> list[Requirement]:
         r for r in state.requirements
         if r.status in _COVERED
         and not _left_out(r)
-        and (r.letter_role in ("mention", "implied") or (r.letter_role == "headline" and listing_only(r)))
+        and (
+            r.letter_role in ("mention", "implied")
+            or (r.letter_role == "headline" and (listing_only(r) or short_on_years(r)))
+        )
         and r.id not in required
     ]
 
