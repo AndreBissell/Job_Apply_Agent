@@ -59,13 +59,30 @@ university, which carries over to Power BI"), never as the thing itself.
 - A skill the profile only LISTS (a skill: pointer, with no experience entry \
 describing its use) backs "skills in" or "knowledge of" it, never "experience with", \
 "exposure to", "a background in", or "hands-on" or "practical" use of it.
+- How the candidate did something is a claim too. A method, a soft skill in action or a \
+setting ("adjusted my communication", "applied engineering standards", "in sprint \
+ceremonies") needs a profile entry that describes it, in that setting. Don't state as \
+done a skill the work must have needed; tell the work as the entry says it, and name \
+the ad's ask in the readiness link (see "Name every MUST ADDRESS ask" below).
+- A sentence of interest or intent cannot carry a fact. "I enjoy turning requirements \
+into tasks" or "I want to apply my understanding of X" says the candidate has done or \
+knows that: write it only when an entry backs it. A readiness link that looks forward, \
+names the ad's ask and adds no fact (what the candidate is ready to do or would bring to \
+the role) is not such a sentence and is fine.
+- A link that looks back ("taught me", "showed me", "gave me", "required me to", \
+"developed my", "honed my") says what the work did for the candidate or demanded of \
+them. That is a fact about the candidate, so it needs an entry that says it.
+- A sentence that builds on the one before ("this", "that experience") stays on the \
+same skill and the same entry.
 - Do not lead with what the candidate has not done ("Although I have not...", "While \
-I am new to..."). Say what they have done and how it carries over, or leave the \
-requirement out.
+I am new to..."). Say what they have done and how it carries over; if nothing in the \
+LETTER PLAN backs it, leave it out. A MUST ADDRESS requirement is never left out.
 - Requirements under DO NOT CLAIM are not mentioned at all and not written around. \
 Items under NEVER IN THE LETTER (eligibility: work rights, licences, clearances) are \
 never mentioned.
-- Statements about the employer use only what the job ad says.
+- Statements about the employer use only what the job ad says, in its own words: \
+don't spell out an acronym the ad leaves short, or name a product, program or client \
+the ad doesn't.
 - Never invent links, email addresses, phone numbers or attachments. If the ad asks \
 for something the profile doesn't contain (a video, a portfolio link, a transcript), \
 leave it out: the user adds it.
@@ -73,7 +90,26 @@ leave it out: the user adds it.
 Write the letter from "Dear Hiring Manager," to the sign-off, with no subject line, \
 date or address block. Address every MUST ADDRESS requirement, grouping requirements \
 that share a theme into one point rather than ticking them off one by one. Use the MAY \
-USE items only where they fit naturally. Mirror a few of the ad's keywords where they \
+USE items only where they fit naturally.
+
+Name every MUST ADDRESS ask. Each MUST ADDRESS requirement is named in the letter at \
+least once, in the ad's words or a close paraphrase a hiring manager would recognise: \
+related work told without naming what the ad asks for does not address it. Keep the fact \
+literal and put the ad's words in the link:
+- When the evidence says the ad's ask (the same activity), state it as done.
+- When it doesn't say it word for word (the ad asks to "work from loose briefs to \
+deliver a first working version"; the entry says the candidate turned a sports club's \
+feature requests into a working booking app), tell the backed fact as the entry says \
+it, then name the ask in a readiness link that looks forward: what the candidate is \
+ready to do or would bring, never what the past work taught or demanded of them. Word \
+each link in the letter differently rather than reusing one phrase; for example "..., \
+and I'd bring that to turning a loose brief into a first working version", "I'm ready \
+to take a loose brief to a first working version", "..., which is the footing I'd use \
+to deliver a first version from a loose brief". Never turn the ad's words into \
+something the candidate did ("where I worked from loose briefs").
+- A requirement that names skills the profile only lists (LISTED SKILL ONLY, or \
+skill: pointers in its evidence) names them as "skills in" or "knowledge of" them \
+("my skills in Go and Kotlin"); don't drop a listed skill the requirement asks for. Mirror a few of the ad's keywords where they \
 are true of the candidate. Follow any application instructions that concern the cover \
 letter. Include at least one specific detail about this employer or role taken from the \
 ad, so the letter could not be sent to any other company.
@@ -117,8 +153,9 @@ per fact. "quote" is the exact words from the letter that make the claim (copy t
 character for character). "source" is ONE pointer copied exactly from the square \
 brackets in the profile, without the brackets (for example experience:12#s3), naming \
 the narrowest profile text that backs the claim. If a sentence makes two claims from \
-two different places, list them as two entries. Do not list statements of interest or \
-motivation ("I am keen to...") or statements about the employer."""
+two different places, list them as two entries. Do not list pure statements of \
+interest or motivation ("I am keen to...") or statements about the employer; but when \
+a sentence of interest also says what the candidate did or knows, list that part."""
 
 _NO_COPY = (
     "Do not reuse whole sentences or distinctive phrases from the voice reference; "

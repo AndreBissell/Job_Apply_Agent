@@ -2457,6 +2457,13 @@ def _checkpoints_module():
     return eval_checkpoints
 
 
+def _gate_module():
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import eval_gate
+
+    return eval_gate
+
+
 def _prices() -> dict:
     from app.llm import client
 
@@ -2518,9 +2525,14 @@ def _hand_settings(args, run_meta: dict) -> tuple[str | None, dict, list[str]]:
 
 
 def cmd_checkpoint(args) -> int:
-    ec = _checkpoints_module()
+    ec, eg = _checkpoints_module(), _gate_module()
     path = _checkpoints_file()
     existing = ec.load(path)
+    try:
+        gate = eg.load_gate(RESULTS_DIR, args.gate) if args.gate else None
+    except eg.GateError as e:
+        print(f"Nothing written: {e}")
+        return 1
     try:
         if args.measure:
             if args.run_id or args.judge:
@@ -2539,7 +2551,13 @@ def cmd_checkpoint(args) -> int:
     except ec.CheckpointError as e:
         print(f"Refused, nothing written: {e}")
         return 1
+    card = _gate_checkpoint(ec, eg, gate, existing, cp) if gate is not None else []
     _print_checkpoint(ec, cp)
+    if card:
+        print("\n" + ec.terminal_text(card), end="")
+        if cp.get("floors_below"):
+            print(f"Below {', '.join(cp['floors_below'])}: saved all the same (warnings only). If it is kept, say why "
+                  "in the note.")
     if args.dry_run:
         print("\n--dry-run: nothing written. The line would be:\n" + ec.dumps(cp))
         return 0
@@ -2549,20 +2567,26 @@ def cmd_checkpoint(args) -> int:
 
 
 def _build_letters_checkpoint(ec, args, existing: list[dict]) -> dict:
-    run_dir = RUNS_DIR / args.run_id
-    meta_path = run_dir / "run.json"
-    if not meta_path.exists():
-        raise ec.CheckpointError(f"no {_rel(meta_path)}")
-    run_meta = json.loads(meta_path.read_text(encoding="utf-8"))
+    # A run made as parallel halves (each its own label, different ads) is named "half-a,half-b".
+    run_dirs = [RUNS_DIR / r.strip() for r in args.run_id.split(",") if r.strip()]
+    metas = []
+    for run_dir in run_dirs:
+        meta_path = run_dir / "run.json"
+        if not meta_path.exists():
+            raise ec.CheckpointError(f"no {_rel(meta_path)}")
+        metas.append(json.loads(meta_path.read_text(encoding="utf-8")))
+    run_meta = metas[0] if len(metas) == 1 else ec.join_run_halves(metas)
     if not args.judge:
         raise ec.CheckpointError("a letters checkpoint needs at least one --judge TAG[,TAG]")
     judgings = []
     for spec in args.judge:
         judging = []
         for tag in (t.strip() for t in spec.split(",") if t.strip()):
-            f = run_dir / f"judge-{tag}.json"
-            if not f.exists():
-                raise ec.CheckpointError(f"no {_rel(f)}")
+            found = [d / f"judge-{tag}.json" for d in run_dirs if (d / f"judge-{tag}.json").exists()]
+            if len(found) != 1:
+                where = " or ".join(_rel(d / f"judge-{tag}.json") for d in run_dirs)
+                raise ec.CheckpointError(f"no {where}" if not found else f"judge-{tag}.json is in more than one half")
+            f = found[0]
             judging.append((tag, json.loads(f.read_text(encoding="utf-8"))))
         judgings.append(judging)
     frozen_path = RESULTS_DIR / f"judge-{args.frozen_judge}.json"
@@ -2582,6 +2606,19 @@ def _build_letters_checkpoint(ec, args, existing: list[dict]) -> dict:
         current_key_sha=_current_key_sha([r["key"] for r in run_meta["results"]]) if args.set == "v2" else None)
 
 
+def _gate_checkpoint(ec, eg, gate: dict, existing: list[dict], cp: dict) -> list[str]:
+    """`checkpoint --gate`: record the floors cp is below in cp and return the scorecard to print. A
+    warning only: the checkpoint saves whatever the floors say; --kept / --not-kept is the owner's."""
+    _utf8_stdout()
+    if cp["kind"] != "letters":
+        return [f"--gate {gate['version']}: the gate scores letters checkpoints; a measure checkpoint is not gated."]
+    by_id = {c["id"]: c for c in existing}
+    res = eg.evaluate(existing + [cp], gate, cp, by_id.get(cp["parent"]), _prices())
+    cp |= {"gate": gate["version"], "floors_below": res["floors_below"]}
+    ec.check_allowlist(cp)
+    return eg.render_scorecard(res)
+
+
 def _current_key_sha(keys: list[str]) -> dict[str, str]:
     """key -> SHA-256 of today's answer key block for that ad, hashed exactly as grading_panel.key_sha
     hashes the block a judge was given, so a record's key_sha equals it when it was judged under this key."""
@@ -2596,6 +2633,10 @@ def _print_checkpoint(ec, cp: dict) -> None:
     print(f"{cp['id']}: {cp['kind']} checkpoint, experiment {cp['experiment']}, parent {cp['parent'] or 'none'}, "
           f"kept {'yes' if cp['kept'] else 'no'}, verdict {cp['verdict']}"
           + (f", repeat of {cp['aa_of']}" if cp.get("aa_of") else ""))
+    if "gate" in cp:
+        fb = cp["floors_below"]
+        print(f"  gate {cp['gate']}: " + ("not gated (not the A/B mean)" if fb is None else
+                                         "all floors met" if not fb else f"below {', '.join(fb)}"))
     if cp["kind"] == "measure":
         print("  " + ", ".join(f"{k}={v:g}" for k, v in cp["measures"].items()) + f"; commit {cp['settings']['commit']}")
         return
@@ -2630,9 +2671,14 @@ def cmd_checkpoints(args) -> int:
 
 
 def cmd_compare(args) -> int:
-    ec = _checkpoints_module()
+    ec, eg = _checkpoints_module(), _gate_module()
     path = _checkpoints_file()
     cps = ec.load(path)
+    try:
+        gate = eg.load_gate(RESULTS_DIR, args.gate) if args.gate else None
+    except eg.GateError as e:
+        print(f"No report written: {e}")
+        return 1
     try:
         a, b = ec.resolve_pair(cps, args.a, args.b)
         cmp = ec.compare(cps, a, b, _prices(), allow_unknown=args.allow_unknown,
@@ -2640,10 +2686,18 @@ def cmd_compare(args) -> int:
     except ec.CheckpointError as e:
         print(f"Refused: {e}")
         return 1
+    card = []
+    if gate is not None:  # the scorecard of B, its parent being A (docs/quality-gate-plan.md); warnings only
+        card = (eg.render_scorecard(eg.evaluate(cps, gate, b, a, _prices()), number="8.")
+                if b["kind"] == "letters" else
+                [f"## 8. Quality gate {gate['version']}", "", "The gate scores letters checkpoints only."])
     out = RESULTS_DIR / ec.report_name(a, b)
-    out.write_text(ec.render_compare(cmp, _prices(), args.set), encoding="utf-8")
+    out.write_text(ec.render_compare(cmp, _prices(), args.set) + ("\n" + "\n".join(card) + "\n" if card else ""),
+                   encoding="utf-8")
     _utf8_stdout()
     print(ec.terminal_text(ec.render_headline(cmp)), end="")  # the report's section 1, as terminal text
+    if card:
+        print("\n" + ec.terminal_text(card), end="")
     print(f"\nWrote {_rel(out)}")
     return 0
 
@@ -2788,7 +2842,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.set_defaults(fn=cmd_plant)
 
     p = add("checkpoint", help="v2: record a finished experiment once -> evals/results/v2/checkpoints.jsonl")
-    p.add_argument("run_id", nargs="?", help="the run (not with --measure)")
+    p.add_argument("run_id", nargs="?", help="the run (not with --measure); a run made as parallel halves: "
+                                               "the halves joined with a comma")
     p.add_argument("--judge", action="append", metavar="TAG[,TAG]",
                    help="one judging; halves covering different letters joined with a comma; "
                         "give it twice to average two judgings")
@@ -2814,6 +2869,9 @@ def build_parser() -> argparse.ArgumentParser:
                         "(docs/judge-noise-plan.md D1)")
     p.add_argument("--allow-mixed-panel", action="store_true",
                    help="letters judged by different panel shapes (some by grader A only): record each one's")
+    p.add_argument("--gate", metavar="vN", help="score it against evals/results/v2/gate-vN.json, print the scorecard "
+                                                "and record floors_below (warnings only: it saves whatever the "
+                                                "floors say)")
     p.add_argument("--dry-run", action="store_true", help="print the line, write nothing")
     p.set_defaults(fn=cmd_checkpoint)
 
@@ -2829,6 +2887,9 @@ def build_parser() -> argparse.ArgumentParser:
                         "on the older fields only")
     p.add_argument("--allow-key-change", action="store_true",
                    help="pair only the ads judged under the same answer key; list the rest")
+    p.add_argument("--gate", metavar="vN", help="add the quality-gate scorecard of B (evals/results/v2/gate-vN.json): "
+                                                "each floor OK / BELOW, each change line OK / CHECK / WARN against "
+                                                "A as the parent and the gate's anchor; warnings only")
     p.set_defaults(fn=cmd_compare)
 
     p = add("history", help="v2: the history of every checkpoint -> evals/results/v2/history.md")

@@ -32,10 +32,10 @@ LLM agent's cost and quality bottlenecks are and how to optimise them.
 Overview: README.md. Architecture: docs/ARCHITECTURE.md. DB design: docs/database-schema.md.
 
 
-## Now (updated 2026-11-24)
+## Now (updated 2026-12-07)
 
 - **Stage: optimising the cover-letter agent** — higher judge-v1 scores, lower cost per letter.
-  Plan: docs/agent-optimisation-plan.md (DRAFT v0.1, branch `cost_perform_analysis`). Every
+  Plan: docs/agent-optimisation-plan.md (§7 lists the experiments). Every
   paid experiment (Gemini calls, judge runs) needs the owner's go-ahead first; free analysis
   of existing data is fine. Measure on the eval set's dev split with judge v1 (rules below).
 - **Deadlines:** the Gemini trial ends **2026-12-30** (Flash intro prices double 2027-01-01);
@@ -45,8 +45,14 @@ Overview: README.md. Architecture: docs/ARCHITECTURE.md. DB design: docs/databas
 - **Judging:** Opus (judge v1, CLI) decides pass/fail; Gemini 4 Hydrogen (`hydrogen-v1`, ~$5 and
   ~10 min a screen) gives a cheap direction between runs during a task (docs/neon-judge-plan.md
   decision 10, step 4b; rules below). Gemini judging spend so far ~$14 of a US$150 ceiling.
-- **Judge noise** (docs/judge-noise-plan.md): steps 0–6 done (key review 2026-12-01: 6 rows changed,
-  re-judged); next is the paid writer-noise run (step 7), needing the `replay` tool (not built).
+- **Judge / writer noise** (docs/judge-noise-plan.md): steps 0–6 done. The writer-noise run (quality-gate
+  plan step 2) is done 2026-12-03: c8 = a repeat of c7, σ_w 0.66 (CI 0.33–0.88); the gate's numbers hold.
+  c8 came out +0.70 above c7 (p 0.016), a possible run-day effect, so run an experiment's control on the
+  same day as its arm (the same-day c6 + c7 draw is optional: future_work/same-day-baseline-draw.md).
+  Step 7 (replay A/A) still needs the `replay` tool (not built).
+- **E4 adopted 2026-12-07:** the strong tier's thinking default is `medium` in code (c7), not only
+  in .env. The missed-rows experiments (E1, E8, E3; c9–c13, none kept) stay on branch
+  `missed-req-optimise`, not merged: their plan and checkpoint records live only there.
 
 Open manual checks (the owner drives them; each list is at the end of its plan):
 - Letter rewrite + letter date — docs/letter-rewrite-plan.md
@@ -213,7 +219,7 @@ Cost control (all in client.py + app/llm/usage.py):
     `llm_run_budget_usd` $0.50) are code defaults with no sidebar input; the API still
     takes them, and a run copies them into its own `state.budget`.
   * Thinking tokens bill as output and dominate small calls: GEMINI_THINKING_*
-    sets the level per tier (default low/medium/high).
+    sets the level per tier (default low/medium/medium; strong was high until E4, c7).
   * Gemini 3 is called WITHOUT `temperature` (Google: leave it at 1.0, lowering
     risks looping); the `temperature` argument is ignored there, like GPT-5.
 
@@ -290,7 +296,7 @@ Docs to read for each area:
 | Current stage: agent optimisation | docs/agent-optimisation-plan.md |
 | Eval set v2 / letter metrics | docs/eval-set-plan.md, docs/letter-metrics-plan.md |
 | Judge procedure and grading standard | evals/grading-panel.md, evals/grading-standard-v2.md |
-| Experiment checkpoints / judge noise | docs/experiment-checkpoints-plan.md, docs/judge-noise-plan.md |
+| Experiment checkpoints / judge noise / quality gate | docs/experiment-checkpoints-plan.md, docs/judge-noise-plan.md, docs/quality-gate-plan.md |
 | AI screeners' biases (lines we never cross) | docs/ai-recruitment-research.md |
 | Quick Apply markup samples | docs/quick-apply-samples.md |
 | Any finished feature | its docs/<name>-plan.md, and PROGRESS.md |
@@ -410,9 +416,11 @@ start; scripts that touch a DB need it run first.
   phrase list and the limit never go into the standard the judge reads, and the judge
   never gets the repo.
 - After each finished experiment: `letter_lab.py checkpoint --set v2 <run> --judge <tag>
-  --experiment E# --kept|--not-kept [--verdict pass|fail --rule "..."]` (halves joined with a
-  comma; `--judge` twice = averaged), then `compare --set v2 cN [cM]` and `history --set v2`
-  (docs/experiment-checkpoints-plan.md). Baseline is c6 (answer key v2 of 2026-12-01, 3 judgings; replaces c5);
+  --experiment E# --kept|--not-kept --gate v1 [--verdict pass|fail --rule "..."]` (halves joined
+  with a comma; `--judge` twice = averaged), then `compare --set v2 cN [cM] --gate v1` and
+  `history --set v2` (docs/experiment-checkpoints-plan.md). Gate v1 (evals/results/v2/gate-v1.json,
+  frozen; a change is gate-v2) is WARNINGS ONLY: a checkpoint below a floor still saves and may be
+  kept, with the reason in its note (docs/quality-gate-plan.md). Baseline is c6 (answer key v2 of 2026-12-01, 3 judgings; replaces c5);
   `letter_lab.py noise --set v2 <run>` reports judge noise (docs/judge-noise-plan.md).
 - Writer rules must target a general failure, not particular dev letters.
 - The real profile is frozen as of 2026-10-20. Strong fit = score 85+ and no must-have gap

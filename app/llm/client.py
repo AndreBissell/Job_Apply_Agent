@@ -85,7 +85,9 @@ GOOGLE_CLOUD_LOCATION = os.environ.get("GOOGLE_CLOUD_LOCATION", "global")
 
 # Gemini 3 thinking level per tier — thinking tokens are billed as output, so this
 # is the biggest cost lever. Override with GEMINI_THINKING_SMALL / _MID / _STRONG.
-_THINKING_DEFAULTS = {"small": "low", "mid": "medium", "strong": "high"}
+# strong was "high" until E4 (checkpoint c7, 2026-12-02): "medium" kept the judge score
+# within noise at about 60% of the cost and under half the time per letter.
+_THINKING_DEFAULTS = {"small": "low", "mid": "medium", "strong": "medium"}
 
 try:
     LLM_RPM = max(1, int(os.environ.get("LLM_RPM", "8")))

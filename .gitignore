@@ -56,3 +56,6 @@ reports/
 # (docs/private-data-guard-plan.md). It lives in .git/, which git never tracks; this
 # also ignores a copy anywhere in the working tree.
 private-data.txt
+
+# Local working plans (owner, 2026-12-03): never committed.
+plans/

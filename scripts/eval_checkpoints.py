@@ -43,6 +43,12 @@ class CheckpointError(Exception):
 # ---------------------------------------------------------------------------
 TOP_KEYS = ("id", "created", "kind", "experiment", "note", "parent", "kept", "verdict", "rule", "aa_of",
             "replaces", "comparable", "settings", "totals", "letters", "measures")
+# The quality gate (docs/quality-gate-plan.md), only on a checkpoint made with --gate, both or neither:
+# the gate version and the floors the checkpoint is below (a list, empty when all are met; null when
+# its letters are not in the gate's unit, e.g. judged by grader A only). A record, never a refusal.
+GATE_KEYS = ("gate", "floors_below")
+_GATE_VERSION = re.compile(r"v\d{1,3}")
+_FLOOR_ID = re.compile(r"F\d{1,2}")
 COMPARABLE_KEYS = ("set", "split", "judge", "scorer_sha256", "judgings")
 SETTINGS_KEYS = ("run", "judge_tags", "judge_backends", "commit", "engine", "models", "thinking", "prices_seen",
                  "given_by_hand", "rejudged")
@@ -119,7 +125,19 @@ def _flag(v, where: str, nullable: bool = False) -> None:
 def check_allowlist(cp: dict) -> None:
     """Refuse a checkpoint with any key outside the allowlist, or any value not of its field's form.
     Free text is allowed only in `note` and `rule`, which the owner types on the command line."""
-    _keys(cp, TOP_KEYS, "checkpoint", exact=True)
+    _keys(cp, TOP_KEYS + GATE_KEYS, "checkpoint")
+    if set(TOP_KEYS) - set(cp):
+        _fail("checkpoint", f"missing key(s): {sorted(set(TOP_KEYS) - set(cp))}")
+    gated = [k for k in GATE_KEYS if k in cp]
+    if gated:
+        if len(gated) != len(GATE_KEYS):
+            _fail("checkpoint", f"the gate keys come together: {GATE_KEYS}")
+        _name(cp["gate"], "gate", _GATE_VERSION)
+        if cp["floors_below"] is not None:
+            if not isinstance(cp["floors_below"], list):
+                _fail("floors_below", "must be a list of floor ids or null")
+            for f in cp["floors_below"]:
+                _name(f, "floors_below", _FLOOR_ID)
     _name(cp["id"], "id", _CP_ID)
     if not isinstance(cp["created"], str) or not _CREATED.fullmatch(cp["created"]):
         _fail("created", f"{cp['created']!r} is not YYYY-MM-DDTHH:MM:SS")
@@ -315,7 +333,37 @@ def _is_current(rec: dict, key: str, current: dict[str, str] | None) -> bool:
     return current is None or key not in current or rec.get("key_sha") == current[key]
 
 
-def _join(judging: list[tuple[str, dict]], run_id: str, frozen: dict,
+# What every half of a run split into parallel halves must share: the same code, settings and split.
+HALF_FIELDS = ("engine", "strong_model", "split", "models", "thinking", "commit")
+
+
+def join_run_halves(metas: list[dict]) -> dict:
+    """One run.json from the halves of a run made as parallel letter runs (each with its own label and
+    different ads). They must agree on every HALF_FIELDS value and cover different ads; the joined run's
+    id is the halves' ids joined with "+" (a plain name for the privacy guard), and it keeps them in
+    `halves` so each judge record can belong to any half."""
+    if len(metas) < 2:
+        raise CheckpointError("joining run halves needs at least two runs")
+    first = metas[0]
+    for m in metas[1:]:
+        odd = [f for f in HALF_FIELDS if m.get(f) != first.get(f)]
+        if odd:
+            raise CheckpointError(f"run halves {first['run_id']} and {m['run_id']} differ in {', '.join(odd)}: "
+                                  "they are not one run")
+    seen: dict[str, str] = {}
+    for m in metas:
+        for r in m["results"]:
+            if r["key"] in seen:
+                raise CheckpointError(f"run halves {seen[r['key']]} and {m['run_id']} both have {r['key']}; "
+                                      "halves must cover different ads")
+            seen[r["key"]] = m["run_id"]
+    ids = [m["run_id"] for m in metas]
+    return {**first, "run_id": "+".join(ids), "halves": ids,
+            "created_at": min(m.get("created_at") or "" for m in metas) or None,
+            "results": [r for m in metas for r in m["results"]]}
+
+
+def _join(judging: list[tuple[str, dict]], run_ids: list[str], frozen: dict,
           current: dict[str, str] | None = None) -> tuple[dict, str, list[dict]]:
     """One judging from one or more tags (halves covering different letters). Checks every record's
     judge block against the frozen judge, and that no two halves cover the same ad, with one
@@ -339,8 +387,9 @@ def _join(judging: list[tuple[str, dict]], run_id: str, frozen: dict,
                     swaps.append({"key": key, "stale": tag, "by": owner[key]})
                     continue
                 swaps.append({"key": key, "stale": owner[key], "by": tag})
-            if rec.get("run") not in (None, run_id):
-                raise CheckpointError(f"judge-{tag}.json's {key} is a letter of run {rec.get('run')}, not {run_id}")
+            if rec.get("run") not in (None, *run_ids):
+                raise CheckpointError(f"judge-{tag}.json's {key} is a letter of run {rec.get('run')}, "
+                                      f"not {' or '.join(run_ids)}")
             blocks = rec.get("judge") or []
             if not blocks:
                 raise CheckpointError(f"judge-{tag}.json's {key} has no judge block")
@@ -513,7 +562,7 @@ def build_letters_checkpoint(existing: list[dict], *, run_meta: dict, judgings: 
 
     joined, backends, rejudged = [], [], []
     for judging in judgings:
-        j, backend, swaps = _join(judging, run_id, frozen_judge, current_key_sha)
+        j, backend, swaps = _join(judging, run_meta.get("halves") or [run_id], frozen_judge, current_key_sha)
         joined.append(j)
         backends.append(backend)
         rejudged += swaps
@@ -1641,6 +1690,20 @@ def mermaid_chart(title: str, y_label: str, points: list[tuple[str, float | None
             "    line [" + ", ".join(f"{round(v, 4):g}" for _, v in pts) + "]", "```"]
 
 
+def floors_cell(cp: dict, cps: list[dict]) -> str:
+    """History's Floors cell (docs/quality-gate-plan.md): what `checkpoint --gate` recorded; when a later
+    writer repeat of it was gated, that one's (the draws pooled). A dash when it was never gated."""
+    gone = _replaced(cps)
+    reps = [c for c in cps if c.get("aa_of") == cp["id"] and c["id"] not in gone and "gate" in c
+            and aa_kind(c, cp) == WRITER_JUDGE]
+    shown = reps[-1] if reps else cp
+    if "gate" not in shown:
+        return DASH
+    fb = shown["floors_below"]
+    text = "not gated (not the A/B mean)" if fb is None else "all met" if not fb else f"**below {', '.join(fb)}**"
+    return f"{text} (gate {shown['gate']}" + (f", pooled with {shown['id']})" if reps else ")")
+
+
 def _judge_cell(cp: dict) -> str:
     backends = cp["settings"].get("judge_backends", [])
     return f"`{cp['comparable'].get('judge')}` ({', '.join(backends) or UNKNOWN})"
@@ -1651,6 +1714,13 @@ def render_history(cps: list[dict], prices: dict, set_name: str = "v2") -> str:
     by_id, gone = {c["id"]: c for c in cps}, _replaced(cps)
     chain = kept_chain(cps)
     sums = {c["id"]: summary(c, prices) for c in cps if c["kind"] == "letters"}
+    # The Floors column appears once any checkpoint was made with --gate (until then the report is unchanged).
+    gated = any("gate" in c for c in cps)
+    f_head, f_rule = (" Floors |", "---|") if gated else ("", "")
+
+    def f_cell(c: dict) -> str:
+        return f" {floors_cell(c, cps)} |" if gated else ""
+
     lines = [f"# Experiment history (eval set {set_name})", "",
              f"Written by `letter_lab.py history --set {set_name}` from `evals/results/{set_name}/checkpoints.jsonl`. "
              "Don't edit it by hand: run the command again. $ are at today's prices (`client.PRICES`); "
@@ -1664,13 +1734,16 @@ def render_history(cps: list[dict], prices: dict, set_name: str = "v2") -> str:
         lines.append("No kept letters checkpoint yet.")
     else:
         lines += ["| Checkpoint | Date | Experiment | Note | Judge | Letters | " +
-                  " | ".join(HISTORY_NAMES[m] for m in HISTORY_MEASURES) + " |",
-                  "|---|---|---|---|---|---|" + "---|" * len(HISTORY_MEASURES)]
+                  " | ".join(HISTORY_NAMES[m] for m in HISTORY_MEASURES) + " |" + f_head,
+                  "|---|---|---|---|---|---|" + "---|" * len(HISTORY_MEASURES) + f_rule]
         for c in chain:
             s = sums[c["id"]]
             lines.append(f"| {c['id']} | {c['created'][:10]} | {_esc(c['experiment'])} | {_esc(c['note']) or DASH} | "
                          f"{_judge_cell(c)} | {s['letters']} | " +
-                         " | ".join(fmt(m, s[m]) for m in HISTORY_MEASURES) + " |")
+                         " | ".join(fmt(m, s[m]) for m in HISTORY_MEASURES) + " |" + f_cell(c))
+        if gated:
+            lines += ["", "*Floors*: the quality gate's floors the checkpoint is below, as `checkpoint --gate` "
+                      "recorded them (docs/quality-gate-plan.md; warnings only, never a refusal). A dash: not gated."]
         first = chain[0]
         lines += ["", "Change from the parent:", ""]
         lines += _change_table(cps, [(c, by_id.get(c["parent"])) for c in chain], prices, "Parent")
@@ -1704,8 +1777,8 @@ def render_history(cps: list[dict], prices: dict, set_name: str = "v2") -> str:
         lines.append("None yet.")
     else:
         lines += ["| Checkpoint | Date | Experiment | Verdict | Note | Parent | " +
-                  " | ".join(HISTORY_NAMES[m] for m in HISTORY_MEASURES) + " |",
-                  "|---|---|---|---|---|---|" + "---|" * len(HISTORY_MEASURES)]
+                  " | ".join(HISTORY_NAMES[m] for m in HISTORY_MEASURES) + " |" + f_head,
+                  "|---|---|---|---|---|---|" + "---|" * len(HISTORY_MEASURES) + f_rule]
         noises = []
         for c in dropped:
             cells = []
@@ -1714,7 +1787,8 @@ def render_history(cps: list[dict], prices: dict, set_name: str = "v2") -> str:
                 cells.append(text)
                 noises += [nz] if nz else []
             lines.append(f"| {c['id']} | {c['created'][:10]} | {_esc(c['experiment'])} | {c['verdict']} | "
-                         f"{_esc(c['note']) or DASH} | {c['parent'] or DASH} | " + " | ".join(cells) + " |")
+                         f"{_esc(c['note']) or DASH} | {c['parent'] or DASH} | " + " | ".join(cells) + " |" +
+                         f_cell(c))
         lines += footnotes(noises)
 
     # 4. Measure checkpoints

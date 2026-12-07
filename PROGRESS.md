@@ -5,6 +5,23 @@ one block per milestone.
 
 ---
 
+## 2026-12-07 — E4 adopted: strong-tier thinking default `medium` — DONE
+
+- Branch `writer-thinking`, merged to main. `_THINKING_DEFAULTS["strong"]` high -> medium (app/llm/client.py), so production writes at c7's settings without a .env override; covers the writer, reviser and one-shot letter (all `strong`). New test pins the defaults.
+- Branch `missed-req-optimise` (E1, E8, E3, checkpoints c9–c13, none kept) is left unmerged by the owner's choice.
+
+---
+
+## 2026-12-03 — E4 writer thinking `medium` kept (c7); quality gate v1; writer noise measured (c8) — DONE
+
+- Branch `writer-thinking`. Plans `docs/agent-optimisation-plan.md` (E4), `docs/quality-gate-plan.md`, `docs/judge-noise-plan.md`.
+- E4: writer rules (arms 2–4) and checkpoints for runs made as parallel halves (`4488136`). Arm 4 (writer thinking `medium` + forward-looking links) kept as **c7**: points 7.22 vs c6 7.34 (within noise); $0.156 vs $0.258 a letter, 205 vs 487 s (`ffcd1c2`).
+- Quality gate v1 (`6b1dcda`): 15 frozen floors and the change lines in `evals/results/v2/gate-v1.json` (hash-pinned), the `compare --gate v1` scorecard, `floors_below` in checkpoints. Warnings only, never blocks.
+- Gate step 2, the writer-noise run: c7 written again (**c8**, `--aa-of c7`). σ_w 0.66 points a letter (90% CI 0.33–0.88); the gate's numbers hold, so no gate-v2. c8 came out +0.70 above c7 with no change (p 0.016; more drafts, slower), a possible run-day effect; a same-day c6 + c7 draw is parked as optional (future_work/same-day-baseline-draw.md). Line 6 (missed rows) pooled +0.25: CHECK, on the edge. Gemini $3.47 + 34 judge calls.
+- Tests: pytest 2447 (two gate tests pinned to the record up to c7; one new for c7 + c8 pooled).
+
+---
+
 ## 2026-12-02 — Judges on trial credits: Hydrogen as a screening judge; c6 baseline — DONE
 
 - Branch `vertex-judge-test`. Plans `docs/vertex-judge-plan.md`, `docs/neon-judge-plan.md` (v0.5), `docs/judge-noise-plan.md` (steps 5–6).

@@ -1,0 +1,74 @@
+{
+  "name": "gate-v1",
+  "version": "v1",
+  "frozen": "2026-12-03",
+  "source": "docs/quality-gate-plan.md §2 (floors) and §3 (change warnings), agreed by the owner 2026-12-03",
+  "note": "Warnings only: nothing is refused or blocked. Frozen: never edit this file; a change is gate-v2.",
+  "anchor": "c6",
+  "unit": {
+    "set": "v2",
+    "split": "dev",
+    "letters": 17,
+    "judge": "v1",
+    "estimator": "ab-mean",
+    "panel_shape": "AB",
+    "scorer_sha256": "0f939b5e88ac03ca566cb29012d6aed52c27b588715dfdfbd96337c49726af51",
+    "answer_key_sha": "b29361354b11f5b92226d9a601624c502066e541ea909d655fad46cb93752019",
+    "max_words": 340
+  },
+  "floors": [
+    {"id": "F1", "name": "Serious untrue claims (untrue high)", "parts": [{"measure": "untrue.high", "max": 0}]},
+    {"id": "F2", "name": "Points, mean of all letters", "parts": [{"measure": "points.mean", "min": 6.8}]},
+    {"id": "F3", "name": "Points, mean of the relevant letters", "parts": [{"measure": "points.relevant", "min": 6.5}]},
+    {"id": "F4", "name": "Untrue claims, all levels", "parts": [{"measure": "untrue.n", "max": 11}]},
+    {"id": "F5", "name": "Letters with any untrue claim", "parts": [{"measure": "untrue.letters", "max": 9}]},
+    {"id": "F6", "name": "Missed must-cover rows", "parts": [{"measure": "missed_row.high", "max": 4}]},
+    {"id": "F7", "name": "Missed important rows", "parts": [{"measure": "missed_row.low", "max": 22}]},
+    {"id": "F8", "name": "Mix-ups, all levels / high",
+     "parts": [{"measure": "mix_up.n", "max": 11}, {"measure": "mix_up.high", "max": 2}]},
+    {"id": "F9", "name": "Weak examples, all levels / high",
+     "parts": [{"measure": "weak_example.n", "max": 13}, {"measure": "weak_example.high", "max": 6}]},
+    {"id": "F10", "name": "Letters with no personal reason",
+     "parts": [{"measure": "no_personal_reason.letters", "max": 15}]},
+    {"id": "F11", "name": "Generic, high", "parts": [{"measure": "generic.high", "max": 3}]},
+    {"id": "F12", "name": "Stock phrasing, high (12+ hits)", "parts": [{"measure": "stock_phrasing.high", "max": 6}]},
+    {"id": "F13", "name": "Letters over 340 words / too long, high",
+     "parts": [{"measure": "letters.over_words", "max": 0}, {"measure": "too_long.high", "max": 0}]},
+    {"id": "F14", "name": "Bad letters: below 6.0 / below 5.0",
+     "parts": [{"measure": "letters.points_below_6", "max": 5}, {"measure": "letters.points_below_5", "max": 2}]},
+    {"id": "F15", "name": "Letters that stopped at a limit (never clean)",
+     "parts": [{"measure": "letters.not_clean", "max": 2}]}
+  ],
+  "lines": [
+    {"line": 0, "name": "Run valid", "valid": true},
+    {"line": 1, "name": "Truth floor", "floors": ["F1"]},
+    {"line": 2, "name": "Points vs parent", "checks": [
+      {"name": "points, mean d, all letters", "against": "parent", "measure": "points", "group": "all",
+       "stat": "mean_diff", "ok": [">=", -0.25], "warn": ["<=", -0.5]}]},
+    {"line": 3, "name": "Relevant guard", "checks": [
+      {"name": "points, mean d, relevant letters", "against": "parent", "measure": "points", "group": "relevant",
+       "stat": "mean_diff", "ok": [">=", -0.4], "warn": ["<=", -0.6]}]},
+    {"line": 4, "name": "Quality budget vs anchor", "checks": [
+      {"name": "points, mean d, all letters", "against": "anchor", "measure": "points", "group": "all",
+       "stat": "mean_diff", "ok": [">=", -0.25], "warn": ["<", -0.4]}]},
+    {"line": 5, "name": "Untrue", "checks": [
+      {"name": "untrue, points lost / letter", "against": "anchor", "measure": "untrue.lost", "group": "all",
+       "stat": "mean_diff", "ok": ["<=", 0.25], "warn": [">", 0.5]}]},
+    {"line": 6, "name": "Missed rows", "checks": [
+      {"name": "missed rows, points lost / letter", "against": "anchor", "measure": "missed_row.lost",
+       "group": "all", "stat": "mean_diff", "ok": ["<=", 0.25], "warn": [">", 0.5]},
+      {"name": "must-cover misses, total", "against": "anchor", "measure": "missed_row.high", "group": "all",
+       "stat": "total_diff", "ok": ["<=", 2], "warn": [">", 2]}]},
+    {"line": 7, "name": "Mix-up, weak example, no personal reason", "checks": [
+      {"name": "mix-up, points lost / letter", "against": "anchor", "measure": "mix_up.lost", "group": "all",
+       "stat": "mean_diff", "ok": ["<=", 0.15], "warn": [">", 0.3]},
+      {"name": "weak example, points lost / letter", "against": "anchor", "measure": "weak_example.lost",
+       "group": "all", "stat": "mean_diff", "ok": ["<=", 0.15], "warn": [">", 0.3]},
+      {"name": "no personal reason, points lost / letter", "against": "anchor", "measure": "no_personal_reason.lost",
+       "group": "all", "stat": "mean_diff", "ok": ["<=", 0.15], "warn": [">", 0.3]}]},
+    {"line": 8, "name": "Tails", "floors": ["F14"]},
+    {"line": 9, "name": "Process", "floors": ["F13", "F15"]},
+    {"line": 10, "name": "Cost and time", "cheaper": {"against": "parent", "measures": ["cost_today", "seconds"],
+                                                     "upper_bound": 0.9}}
+  ]
+}

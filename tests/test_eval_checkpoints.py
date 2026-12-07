@@ -264,6 +264,49 @@ def test_joined_halves_make_one_judging():
     assert [r["points"] for r in cp["letters"]] == [r["points"] for r in _build()["letters"]]
 
 
+def _halves():
+    """The fixture run made as two parallel halves: acme-dev in one, the other two ads in the other."""
+    a = _run([_result("acme-dev", 100)], run_id="half-a", commit="abc1234", thinking=THINKING)
+    b = _run([_result("logico-ops", 101), _result("initech-data", 102)], run_id="half-b", commit="abc1234",
+             thinking=THINKING, created_at="2026-10-26T17:30:00")
+    return a, b
+
+
+def test_run_halves_join_into_one_run():
+    a, b = _halves()
+    full = _judging()
+    ja = {k: dict(full[k], run="half-a") for k in ("acme-dev",)}
+    jb = {k: dict(full[k], run="half-b") for k in ("logico-ops", "initech-data")}
+    cp = _build(run_meta=ec.join_run_halves([a, b]), judgings=[[("ja", ja), ("jb", jb)]])
+    assert cp["settings"]["run"] == "half-a+half-b"
+    assert [r["key"] for r in cp["letters"]] == list(KEYS)
+    assert [r["points"] for r in cp["letters"]] == [r["points"] for r in _build()["letters"]]
+    assert cp["totals"]["cost_usd"] == _build()["totals"]["cost_usd"]
+
+
+def test_run_halves_refuse_a_judge_record_of_another_run():
+    a, b = _halves()
+    j = {k: dict(v, run="other-run") for k, v in _judging().items()}
+    with pytest.raises(ec.CheckpointError, match="letter of run other-run, not half-a or half-b"):
+        _build(run_meta=ec.join_run_halves([a, b]), judgings=[[("j", j)]])
+
+
+@pytest.mark.parametrize("field,value", [("commit", "zzz9999"), ("thinking", {"strong": "medium"}),
+                                         ("engine", "workflow"), ("split", "test")])
+def test_run_halves_must_share_code_and_settings(field, value):
+    a, b = _halves()
+    b[field] = value
+    with pytest.raises(ec.CheckpointError, match=f"differ in {field}"):
+        ec.join_run_halves([a, b])
+
+
+def test_run_halves_must_cover_different_ads():
+    a, b = _halves()
+    b["results"].append(_result("acme-dev", 103))
+    with pytest.raises(ec.CheckpointError, match="both have acme-dev"):
+        ec.join_run_halves([a, b])
+
+
 @pytest.mark.parametrize("which", [0, 1])
 def test_refuses_a_points_mismatch_in_any_judging(which):
     judgings = [[("j1", _judging())], [("j2", _judging())]]
