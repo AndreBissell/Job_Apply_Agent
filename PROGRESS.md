@@ -5,6 +5,13 @@ one block per milestone.
 
 ---
 
+## 2026-12-07 — E4 adopted: strong-tier thinking default `medium` — DONE
+
+- Branch `writer-thinking`, merged to main. `_THINKING_DEFAULTS["strong"]` high -> medium (app/llm/client.py), so production writes at c7's settings without a .env override; covers the writer, reviser and one-shot letter (all `strong`). New test pins the defaults.
+- Branch `missed-req-optimise` (E1, E8, E3, checkpoints c9–c13, none kept) is left unmerged by the owner's choice.
+
+---
+
 ## 2026-12-03 — E4 writer thinking `medium` kept (c7); quality gate v1; writer noise measured (c8) — DONE
 
 - Branch `writer-thinking`. Plans `docs/agent-optimisation-plan.md` (E4), `docs/quality-gate-plan.md`, `docs/judge-noise-plan.md`.

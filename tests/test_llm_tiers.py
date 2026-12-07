@@ -124,7 +124,7 @@ def test_default_tiers_keep_old_behaviour():
 def test_gemini_3_drops_temperature_and_sets_thinking_level():
     cfg = client._gemini_config("sys", "gemini-3.8-flash", "strong", 0.7)
     assert cfg.temperature is None
-    assert cfg.thinking_config.thinking_level.value == "HIGH"
+    assert cfg.thinking_config.thinking_level.value == "MEDIUM"
     small = client._gemini_config("sys", "gemini-3.1-flash-lite", "small", 0.1)
     assert small.thinking_config.thinking_level.value == "LOW"
 
@@ -133,6 +133,15 @@ def test_older_gemini_keeps_temperature_and_has_no_thinking_level():
     cfg = client._gemini_config("sys", "gemini-2.5-flash", "small", 0.1)
     assert cfg.temperature == 0.1
     assert cfg.thinking_config is None
+
+
+def test_thinking_defaults_are_the_kept_checkpoint(monkeypatch):
+    # E4 (checkpoint c7) moved the writer's tier from high to medium; changing a
+    # default changes production letters, so it needs a kept checkpoint first.
+    for tier in ("SMALL", "MID", "STRONG"):
+        monkeypatch.delenv(f"GEMINI_THINKING_{tier}", raising=False)
+    assert {t: client._thinking_level(t) for t in ("small", "mid", "strong")} == {
+        "small": "low", "mid": "medium", "strong": "medium"}
 
 
 def test_thinking_level_env_override_and_bad_value(monkeypatch):

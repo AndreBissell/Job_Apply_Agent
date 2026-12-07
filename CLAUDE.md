@@ -32,10 +32,10 @@ LLM agent's cost and quality bottlenecks are and how to optimise them.
 Overview: README.md. Architecture: docs/ARCHITECTURE.md. DB design: docs/database-schema.md.
 
 
-## Now (updated 2026-11-24)
+## Now (updated 2026-12-07)
 
 - **Stage: optimising the cover-letter agent** — higher judge-v1 scores, lower cost per letter.
-  Plan: docs/agent-optimisation-plan.md (DRAFT v0.1, branch `cost_perform_analysis`). Every
+  Plan: docs/agent-optimisation-plan.md (§7 lists the experiments). Every
   paid experiment (Gemini calls, judge runs) needs the owner's go-ahead first; free analysis
   of existing data is fine. Measure on the eval set's dev split with judge v1 (rules below).
 - **Deadlines:** the Gemini trial ends **2026-12-30** (Flash intro prices double 2027-01-01);
@@ -50,6 +50,9 @@ Overview: README.md. Architecture: docs/ARCHITECTURE.md. DB design: docs/databas
   c8 came out +0.70 above c7 (p 0.016), a possible run-day effect, so run an experiment's control on the
   same day as its arm (the same-day c6 + c7 draw is optional: future_work/same-day-baseline-draw.md).
   Step 7 (replay A/A) still needs the `replay` tool (not built).
+- **E4 adopted 2026-12-07:** the strong tier's thinking default is `medium` in code (c7), not only
+  in .env. The missed-rows experiments (E1, E8, E3; c9–c13, none kept) stay on branch
+  `missed-req-optimise`, not merged: their plan and checkpoint records live only there.
 
 Open manual checks (the owner drives them; each list is at the end of its plan):
 - Letter rewrite + letter date — docs/letter-rewrite-plan.md
@@ -216,7 +219,7 @@ Cost control (all in client.py + app/llm/usage.py):
     `llm_run_budget_usd` $0.50) are code defaults with no sidebar input; the API still
     takes them, and a run copies them into its own `state.budget`.
   * Thinking tokens bill as output and dominate small calls: GEMINI_THINKING_*
-    sets the level per tier (default low/medium/high).
+    sets the level per tier (default low/medium/medium; strong was high until E4, c7).
   * Gemini 3 is called WITHOUT `temperature` (Google: leave it at 1.0, lowering
     risks looping); the `temperature` argument is ignored there, like GPT-5.
 
