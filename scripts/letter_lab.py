@@ -95,11 +95,12 @@ sys.path.insert(0, str(ROOT))
 SET_MAX = 15
 SET_MIN_SCORE = 50  # below this, nobody would write a letter — not a useful eval case
 PROFILE_ID = 1  # one profile per DB (CLAUDE.md "TWO ENVIRONMENTS")
-# Daily spend cap for eval.db only (user decision 2026-10-03): a full engine run
+# Daily spend cap for eval.db only (user decision 2026-10-03; raised 20 -> 35 by the owner
+# 2026-12-07, when two arm runs a day plus same-day controls outgrew it): a full engine run
 # over the set costs ~$3-4, which the app's $5 default would cut off mid-run.
 # Re-applied on every command because `prepare` rebuilds eval.db from real.db,
 # whose profile carries the app default. real.db's own cap is unchanged.
-EVAL_DAILY_BUDGET_USD = 20.0
+EVAL_DAILY_BUDGET_USD = 35.0
 # Printed (once per command) when today's eval spend passes this: a heads-up
 # well before the hard cap above stops the run.
 EVAL_DAILY_WARN_USD = 10.0
