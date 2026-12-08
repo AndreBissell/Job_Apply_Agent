@@ -278,7 +278,7 @@ def test_a_higher_loop_bar_sends_the_middle_band_to_the_one_shot(db):
 def test_garbage_stored_preferences_fall_back_to_the_defaults(db):
     set_preferences(db, 1, {"letter_loop_min_score": "x", "letter_engine": "bogus"})
     settings = letter_settings(db, 1)
-    assert settings["loop_min_score"] == 85 and settings["engine"] == "agent"
+    assert settings["loop_min_score"] == 85 and settings["engine"] == "workflow"
     add_match(db, 1, 90)
     add_match(db, 2, 80)
     assert production.next_work(db, 1, now=NOW) == Work("pipeline", 1)
@@ -474,7 +474,7 @@ def test_a_clean_pipeline_run_lands_the_letter_and_tells_the_sidebar(db, monkeyp
     assert row.generated_content == "Dear LogiCo, hello." and row.status == "draft"
     assert events.names == ["letter_run_started", "cover_letter_ready", "letter_run_done"]
     started = events.data("letter_run_started")
-    assert started["job_id"] == 1 and started["engine"] == "agent" and started["resumed"] is False
+    assert started["job_id"] == 1 and started["engine"] == "workflow" and started["resumed"] is False
     assert events.data("cover_letter_ready") == {"job_id": 1, "content": "Dear LogiCo, hello."}
     done = events.data("letter_run_done")
     assert done["job_id"] == 1 and done["run_id"] == landed.run_id and done["status"] == "done"
@@ -556,17 +556,17 @@ def test_an_engine_that_raises_comes_back_as_a_failed_landing(db, monkeypatch):
     assert db.scalar(select(func.count(Match.id))) == 1  # the session is still usable
 
 
-def test_the_engine_comes_from_the_preference_and_defaults_to_the_agent(db, monkeypatch):
+def test_the_engine_comes_from_the_preference_and_defaults_to_the_workflow(db, monkeypatch):
     add_match(db, 1, 90)
     engines = FakeEngines(monkeypatch, db)
     production.run_work(Work("pipeline", 1), 1, None, db=db)
-    assert engines.run_calls[-1]["engine"] == "agent"
+    assert engines.run_calls[-1]["engine"] == "workflow"
 
-    set_preferences(db, 1, {"letter_engine": "workflow"})
+    set_preferences(db, 1, {"letter_engine": "agent"})
     db.query(CoverLetter).delete()
     db.commit()
     production.run_work(Work("pipeline", 1), 1, None, db=db)
-    assert engines.run_calls[-1]["engine"] == "workflow"
+    assert engines.run_calls[-1]["engine"] == "agent"
     assert engines.run_calls[-1]["job_id"] == 1 and engines.run_calls[-1]["profile_id"] == 1
 
 

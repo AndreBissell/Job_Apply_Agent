@@ -864,8 +864,8 @@ class TestEngines:
         self._run_row(db, "agent", "done")
         assert engines.answered_runs(db) == [r1, r3]
 
-    def test_default_engine_is_agent(self):
-        assert engines.DEFAULT_ENGINE == "agent"
+    def test_default_engine_is_workflow(self):
+        assert engines.DEFAULT_ENGINE == "workflow"
 
 
 # ---------------------------------------------------------------------------

@@ -177,14 +177,14 @@ class TestLetterPreferences:
         prefs = client.get("/profile/1/preferences").json()
         assert prefs["letter_loop_enabled"] is True
         assert prefs["letter_loop_min_score"] == 85
-        assert prefs["letter_engine"] == "agent"
+        assert prefs["letter_engine"] == "workflow"
 
     def test_valid_values_are_accepted_and_persisted(self, client, db):
         res = client.put("/profile/1/preferences", json={
-            "letter_loop_enabled": False, "letter_loop_min_score": 92, "letter_engine": "workflow",
+            "letter_loop_enabled": False, "letter_loop_min_score": 92, "letter_engine": "agent",
         })
         assert res.status_code == 200
-        expected = {"letter_loop_enabled": False, "letter_loop_min_score": 92, "letter_engine": "workflow"}
+        expected = {"letter_loop_enabled": False, "letter_loop_min_score": 92, "letter_engine": "agent"}
         assert {k: res.json()[k] for k in expected} == expected
         again = client.get("/profile/1/preferences").json()
         assert {k: again[k] for k in expected} == expected
@@ -197,7 +197,7 @@ class TestLetterPreferences:
     ])
     def test_invalid_values_are_rejected(self, client, db, bad):
         assert client.put("/profile/1/preferences", json=bad).status_code == 422
-        assert client.get("/profile/1/preferences").json()["letter_engine"] == "agent"  # nothing was stored
+        assert client.get("/profile/1/preferences").json()["letter_engine"] == "workflow"  # nothing was stored
 
     @pytest.mark.parametrize("edge", [0, 100])
     def test_the_score_bounds_themselves_are_valid(self, client, db, edge):
@@ -205,11 +205,11 @@ class TestLetterPreferences:
         assert res.status_code == 200 and res.json()["letter_loop_min_score"] == edge
 
     def test_a_partial_update_keeps_the_other_keys(self, client, db):
-        client.put("/profile/1/preferences", json={"letter_loop_min_score": 90, "letter_engine": "workflow"})
+        client.put("/profile/1/preferences", json={"letter_loop_min_score": 90, "letter_engine": "agent"})
         res = client.put("/profile/1/preferences", json={"letter_loop_enabled": False})
         body = res.json()
         assert body["letter_loop_enabled"] is False
-        assert body["letter_loop_min_score"] == 90 and body["letter_engine"] == "workflow"
+        assert body["letter_loop_min_score"] == 90 and body["letter_engine"] == "agent"
         assert body["auto_cover_letter_min_score"] == 75
 
 
@@ -217,7 +217,7 @@ class TestLetterSettings:
     def test_defaults(self, db):
         assert letter_settings(db, 1) == {
             "auto_min_score": 75, "enabled": True, "loop_min_score": 85, "pipeline_min_score": 85,
-            "engine": "agent",
+            "engine": "workflow",
             "side_outputs": ("answer_screening", "suggest_learning", "suggest_resume_tweaks"),
             "limits": {"max_drafts": 3, "max_tool_calls": 15, "max_cost_usd": 0.5},
         }
@@ -236,8 +236,8 @@ class TestLetterSettings:
         ("letter_loop_min_score", 80.5, "loop_min_score", 85),
         ("auto_cover_letter_min_score", True, "auto_min_score", 75),
         ("auto_cover_letter_min_score", 101, "auto_min_score", 75),
-        ("letter_engine", "bogus", "engine", "agent"),
-        ("letter_engine", 3, "engine", "agent"),
+        ("letter_engine", "bogus", "engine", "workflow"),
+        ("letter_engine", 3, "engine", "workflow"),
         ("letter_loop_enabled", "no", "enabled", True),
         ("letter_loop_enabled", 0, "enabled", True),
     ])
@@ -247,14 +247,14 @@ class TestLetterSettings:
 
     def test_valid_stored_values_are_used(self, db):
         set_preferences(db, 1, {"letter_loop_enabled": False, "letter_loop_min_score": 0,
-                                "letter_engine": "workflow"})
+                                "letter_engine": "agent"})
         s = letter_settings(db, 1)
-        assert s["enabled"] is False and s["loop_min_score"] == 0 and s["engine"] == "workflow"
+        assert s["enabled"] is False and s["loop_min_score"] == 0 and s["engine"] == "agent"
 
     def test_the_defaults_table_carries_the_new_keys(self):
         assert DEFAULTS["letter_loop_enabled"] is True
         assert DEFAULTS["letter_loop_min_score"] == 85
-        assert DEFAULTS["letter_engine"] == "agent"
+        assert DEFAULTS["letter_engine"] == "workflow"
 
 
 # ---------------------------------------------------------------------------

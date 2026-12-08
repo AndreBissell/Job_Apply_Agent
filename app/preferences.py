@@ -24,8 +24,9 @@ DEFAULT_AUTO_LETTER_MIN_SCORE = 75
 # costs ~$0.20 a letter against ~$0.03 for the one-shot, so it runs only on the best
 # matches; the 75-84 band keeps the one-shot.
 DEFAULT_LETTER_LOOP_MIN_SCORE = 85
-LETTER_ENGINES = ("agent", "workflow")  # which pipeline; the agent is the default (2026-10-03)
-DEFAULT_LETTER_ENGINE = "agent"
+LETTER_ENGINES = ("agent", "workflow")  # which pipeline; the workflow is the default since 2026-12-08
+# (decision D-A, docs/workflow-default-plan.md): the agent took its path on 46 of 47 letters.
+DEFAULT_LETTER_ENGINE = "workflow"
 
 # Per-run limits of the cover-letter pipeline (plan 5.5/5.7/7), each stopped in code:
 # at a limit a run hands back the best draft so far with its open issues, never a crash.

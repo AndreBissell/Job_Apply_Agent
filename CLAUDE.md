@@ -32,10 +32,13 @@ LLM agent's cost and quality bottlenecks are and how to optimise them.
 Overview: README.md. Architecture: docs/ARCHITECTURE.md. DB design: docs/database-schema.md.
 
 
-## Now (updated 2026-12-07)
+## Now (updated 2026-12-08)
 
 - **Stage: optimising the cover-letter agent** — higher judge-v1 scores, lower cost per letter.
-  Plan: docs/agent-optimisation-plan.md (§7 lists the experiments). Every
+  Plan: docs/agent-optimisation-plan.md (§7 lists the experiments). **Current task: workflow as
+  the default engine** (D-A) on branch `workflow-base`, merged to main by pull request. Plan:
+  docs/workflow-default-plan.md (code switched; arm run `dev-wf-a/-b` against the same-day control
+  `dev-main-a/-b`, judged with judge v1, then checkpoint D-A). Every
   paid experiment (Gemini calls, judge runs) needs the owner's go-ahead first; free analysis
   of existing data is fine. Measure on the eval set's dev split with judge v1 (rules below).
 - **Deadlines:** the Gemini trial ends **2026-12-30** (Flash intro prices double 2027-01-01);
@@ -234,9 +237,10 @@ app/job_claims.py (the scorer skips it, /regenerate waits up to 120 s then goes 
 WARNING). SQLite waits 30 s for the write lock (`busy_timeout`, app/db.py). Both loops share
 the local throttle: LLM_RPM=8. Exactly two pools, both `max_workers=1` (a test guards this).
 
-Letter engines: `letter_engine` defaults to `agent` (owner's decision, for the agent
-experience); `workflow` is the fallback and must keep working through the same gap-policy
-hook. Production entry points: app/llm/letter/production.py and engines.py. A run's best
+Letter engines: `letter_engine` defaults to `workflow` since 2026-12-08 (decision D-A,
+docs/workflow-default-plan.md: the agent took the workflow's path on 46 of 47 letters, and its
+orchestrator costs money and time); `agent` stays selectable and must keep working through the
+same gap-policy hook. Production entry points: app/llm/letter/production.py and engines.py. A run's best
 draft lands in `generated_content`, clean or flagged. Pipeline settings: `letter_loop_enabled`,
 `letter_loop_min_score`; the effective bar is the HIGHER of it and `auto_cover_letter_min_score`.
 
