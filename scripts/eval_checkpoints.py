@@ -78,7 +78,7 @@ GRADER_FIELDS = ("panel_shape", "packet_sha", "key_sha", "key_current", "points_
 # The form every short string value must have. None of them allows a space, so a sentence (a title,
 # a quote, a judge's note) can't pass as an ad key, a status or a model name.
 _NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:+-]{0,79}")
-_ROW = re.compile(r"R\d{1,3}")
+_ROW = re.compile(r"R\d{1,3}[a-z]?")  # the answer key has a lettered row (R1b), as eval_noise allows
 _CHECK_ID = re.compile(r"D\d{1,2}[a-z]?")
 _CHECK_VALUES = ("Y", "N", "mixed")
 _CREATED = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d")
@@ -280,8 +280,12 @@ def _check_letter(row: dict, fingerprint: bool = False) -> None:
 # ---------------------------------------------------------------------------
 # Building a checkpoint (plan §1, §3.1, §3.5)
 # ---------------------------------------------------------------------------
-def _row_num(row_id: str) -> int:
-    return int(row_id[1:]) if _ROW.fullmatch(row_id) else 10**6
+def _row_num(row_id: str) -> tuple[int, str]:
+    """Sort key: R2 < R10, and R1 < R1b < R2."""
+    if not _ROW.fullmatch(row_id):
+        return (10**6, row_id)
+    digits = row_id[1:].rstrip("abcdefghijklmnopqrstuvwxyz")
+    return (int(digits), row_id[1 + len(digits):])
 
 
 def resolve_parent(existing: list[dict], kind: str, parent: str | None, aa_of: str | None) -> str | None:

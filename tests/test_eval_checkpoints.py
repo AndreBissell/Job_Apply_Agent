@@ -165,6 +165,21 @@ def test_privacy_guard_refuses_unknown_keys_and_text_values(mutate):
         ec.check_allowlist(cp)
 
 
+def test_privacy_guard_accepts_a_lettered_answer_key_row():
+    # The v2 answer key has one lettered row (R1b); eval_noise already allows the form.
+    cp = _build()
+    cp["letters"][0]["missed_row_ids"] = ["R1", "R1b", "R10"]
+    ec.check_allowlist(cp)
+    for bad in ("R1bb", "R1B", "Rb", "R1-b"):
+        cp["letters"][0]["missed_row_ids"] = [bad]
+        with pytest.raises(ec.CheckpointError, match="privacy guard"):
+            ec.check_allowlist(cp)
+
+
+def test_row_ids_sort_by_number_then_letter():
+    assert sorted(["R10", "R1b", "R2", "R1"], key=ec._row_num) == ["R1", "R1b", "R2", "R10"]
+
+
 def test_append_refuses_a_checkpoint_the_guard_refuses(tmp_path):
     cp = _build()
     cp["letters"][0]["company"] = "Acme"
