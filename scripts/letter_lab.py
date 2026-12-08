@@ -738,13 +738,24 @@ def _merge_run_settings(meta: dict, old: dict) -> None:
             meta[f] = {t: both(old[f].get(t), meta[f].get(t)) for t in dict.fromkeys([*old[f], *meta[f]])}
 
 
-def _run_cost(job_id: int, since: datetime.datetime) -> dict:
-    """Tokens and cost of the letter-writing calls for one job in this run."""
+def _run_cost(job_id: int, since: datetime.datetime, letter_run_id: int | None = None) -> dict:
+    """Tokens and cost of the letter-writing calls for one job in this run.
+
+    A letter with a ``letter_runs`` row (agent, workflow) counts that run's own usage rows.
+    Engines without one fall back to every call on the job since the letter started, which
+    also counts another run writing the same job at the same time: two eval runs on the same
+    ads in parallel (a same-day control and its arm) inflated each other's cost that way.
+    """
     from sqlalchemy import func, select
 
     from app.db import SessionLocal
     from app.models import LlmUsage
 
+    if letter_run_id is not None:
+        which = (LlmUsage.run_id == letter_run_id,)
+    else:
+        which = (LlmUsage.job_id == job_id, LlmUsage.created_at >= since, LlmUsage.task != "extract",
+                 LlmUsage.task != "match")
     with SessionLocal() as db:
         row = db.execute(
             select(
@@ -752,8 +763,7 @@ def _run_cost(job_id: int, since: datetime.datetime) -> dict:
                 func.coalesce(func.sum(LlmUsage.cost_usd), 0),
                 func.coalesce(func.sum(LlmUsage.input_tokens), 0),
                 func.coalesce(func.sum(LlmUsage.output_tokens + LlmUsage.thinking_tokens), 0),
-            ).where(LlmUsage.job_id == job_id, LlmUsage.created_at >= since, LlmUsage.task != "extract",
-                    LlmUsage.task != "match")
+            ).where(*which)
         ).one()
     return {"calls": row[0], "cost_usd": float(row[1]), "input_tokens": int(row[2]), "output_tokens": int(row[3])}
 
@@ -866,7 +876,7 @@ def cmd_run(args) -> int:
         checks = auto_checks(text)
         results.append({
             "key": key, "title": title, "company": company, "score": score,
-            "seconds": seconds, **_run_cost(job_id, since), "auto": checks, **extra,
+            "seconds": seconds, **_run_cost(job_id, since, extra.get("letter_run_id")), "auto": checks, **extra,
         })
         save()
         fails = [k for k in AUTO_ITEMS if not checks[k]]
