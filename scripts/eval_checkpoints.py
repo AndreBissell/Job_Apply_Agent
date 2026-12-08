@@ -1725,6 +1725,15 @@ def render_history(cps: list[dict], prices: dict, set_name: str = "v2") -> str:
     def f_cell(c: dict) -> str:
         return f" {floors_cell(c, cps)} |" if gated else ""
 
+    # The Engine column appears once the letters checkpoints use more than one engine (the workflow
+    # became the default at D-A, docs/workflow-default-plan.md); until then the report is unchanged.
+    live = [c for c in cps if c["kind"] == "letters" and c["id"] not in gone]
+    mixed = len({c["settings"].get("engine") for c in live}) > 1
+    e_head, e_rule = (" Engine |", "---|") if mixed else ("", "")
+
+    def e_cell(c: dict) -> str:
+        return f" {_esc(c['settings'].get('engine') or '') or DASH} |" if mixed else ""
+
     lines = [f"# Experiment history (eval set {set_name})", "",
              f"Written by `letter_lab.py history --set {set_name}` from `evals/results/{set_name}/checkpoints.jsonl`. "
              "Don't edit it by hand: run the command again. $ are at today's prices (`client.PRICES`); "
@@ -1737,12 +1746,13 @@ def render_history(cps: list[dict], prices: dict, set_name: str = "v2") -> str:
     if not chain:
         lines.append("No kept letters checkpoint yet.")
     else:
-        lines += ["| Checkpoint | Date | Experiment | Note | Judge | Letters | " +
+        lines += ["| Checkpoint | Date | Experiment |" + e_head + " Note | Judge | Letters | " +
                   " | ".join(HISTORY_NAMES[m] for m in HISTORY_MEASURES) + " |" + f_head,
-                  "|---|---|---|---|---|---|" + "---|" * len(HISTORY_MEASURES) + f_rule]
+                  "|---|---|---|" + e_rule + "---|---|---|" + "---|" * len(HISTORY_MEASURES) + f_rule]
         for c in chain:
             s = sums[c["id"]]
-            lines.append(f"| {c['id']} | {c['created'][:10]} | {_esc(c['experiment'])} | {_esc(c['note']) or DASH} | "
+            lines.append(f"| {c['id']} | {c['created'][:10]} | {_esc(c['experiment'])} |{e_cell(c)} "
+                         f"{_esc(c['note']) or DASH} | "
                          f"{_judge_cell(c)} | {s['letters']} | " +
                          " | ".join(fmt(m, s[m]) for m in HISTORY_MEASURES) + " |" + f_cell(c))
         if gated:
@@ -1767,6 +1777,10 @@ def render_history(cps: list[dict], prices: dict, set_name: str = "v2") -> str:
     lines += ["", "## 2. Trends", "",
               "The kept chain as three line charts (GitHub draws them; VS Code's preview shows the code unless a "
               "Mermaid extension is installed). The table above has the same numbers.", ""]
+    switches = [f"{c['id']} ({_esc(p['settings'].get('engine') or DASH)} → {_esc(c['settings'].get('engine') or DASH)})"
+                for p, c in zip(chain, chain[1:]) if p["settings"].get("engine") != c["settings"].get("engine")]
+    if switches:
+        lines += ["Engine changes along the chain: " + ", ".join(switches) + ".", ""]
     for m, title, y, top in (("points", "Points per letter", "Points (0-10)", 10),
                              ("cost_today", "Cost per letter at today's prices", "USD", None),
                              ("seconds", "Seconds per letter", "Seconds", None)):
@@ -1780,9 +1794,9 @@ def render_history(cps: list[dict], prices: dict, set_name: str = "v2") -> str:
     if not dropped:
         lines.append("None yet.")
     else:
-        lines += ["| Checkpoint | Date | Experiment | Verdict | Note | Parent | " +
+        lines += ["| Checkpoint | Date | Experiment |" + e_head + " Verdict | Note | Parent | " +
                   " | ".join(HISTORY_NAMES[m] for m in HISTORY_MEASURES) + " |" + f_head,
-                  "|---|---|---|---|---|---|" + "---|" * len(HISTORY_MEASURES) + f_rule]
+                  "|---|---|---|" + e_rule + "---|---|---|" + "---|" * len(HISTORY_MEASURES) + f_rule]
         noises = []
         for c in dropped:
             cells = []
@@ -1790,7 +1804,7 @@ def render_history(cps: list[dict], prices: dict, set_name: str = "v2") -> str:
                 text, nz = _diff_cell(cps, by_id.get(c["parent"]), c, m, prices)
                 cells.append(text)
                 noises += [nz] if nz else []
-            lines.append(f"| {c['id']} | {c['created'][:10]} | {_esc(c['experiment'])} | {c['verdict']} | "
+            lines.append(f"| {c['id']} | {c['created'][:10]} | {_esc(c['experiment'])} |{e_cell(c)} {c['verdict']} | "
                          f"{_esc(c['note']) or DASH} | {c['parent'] or DASH} | " + " | ".join(cells) + " |" +
                          f_cell(c))
         lines += footnotes(noises)
