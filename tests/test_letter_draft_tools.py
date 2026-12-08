@@ -798,6 +798,18 @@ def test_requirements_reported_not_addressed_is_uncovered_but_not_unverified(db,
     assert s["uncovered"] == ["R2"] and s["unverified_quotes"] == []
 
 
+def test_requirements_id_copied_with_its_partial_marker_still_counts(db, fake):
+    # The small model sometimes echoes the prompt's "R2 (PARTIAL)" as the id; read as an
+    # unknown id, an addressed row failed every draft up to the draft limit.
+    fake.responses["check_requirements"] = {"items": [
+        _item(" R1 ", True, "built REST APIs for three teams"),
+        _item("R2 (PARTIAL)", True, "worked with SQL databases"),
+    ]}
+    state, ctx = _req_state(db)
+    s = _run_reqs(ctx, state)
+    assert s["passed"] is True and s["uncovered"] == []
+
+
 def test_requirements_missing_item_in_report_is_uncovered(db, fake):
     fake.responses["check_requirements"] = {"items": [_item("R1", True, "built REST APIs for three teams")]}
     state, ctx = _req_state(db)
