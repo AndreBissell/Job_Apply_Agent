@@ -91,3 +91,25 @@ letter and seconds per letter are both lower, and the gate v1 scorecard has no W
   in the main checkout it would have been a paid call). It now names `engine="agent"`. The
   suite has no conftest guard against real model calls; one is worth adding later.
 - Full pytest: 2456 passed.
+
+### 2026-12-08 — step 2: arm run written (not judged)
+
+- `dev-wf-a` (9 ads) and `dev-wf-b` (8 ads), commit f0241fb, written 14:36-15:08, after the
+  control's halves finished; $2.45 in all. Opus panels `wf-a-1` and `wf-b-1` packed, not judged.
+- Unjudged, against the same-day control `dev-main-a/-b` (the same 17 ads):
+
+  | | Control (agent) | Workflow | Change |
+  |---|---|---|---|
+  | $ / letter | 0.196 | 0.144 | -0.052 (-27%) |
+  | Seconds / letter | 300 | 163 | -137 |
+  | Drafts / letter | 1.82 | 1.47 | -0.35 |
+  | Clean letters | 17 | 16 | -1 |
+
+- Reading it: the orchestrator alone was expected to save about $0.016. Most of the rest comes
+  from fewer drafts, and drafts moved both ways ad by ad (5 ads gained a draft or more, 9
+  lost one or more), so that part is likely writer noise, not the engine. On one-draft
+  letters the workflow is about $0.015 cheaper, which matches the expected saving.
+- The seconds overstate the gain: the control's halves ran four at a time with 429 back-offs,
+  the workflow's two at a time. Cost doesn't depend on that.
+- The unclean letter (seek-95364016) hit the revision limit with a requirements row still
+  failing; the agent wrote that ad clean in one draft. Judge it like any other letter.
