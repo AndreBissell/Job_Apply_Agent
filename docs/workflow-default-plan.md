@@ -106,8 +106,8 @@ letter and seconds per letter are both lower, and the gate v1 scorecard has no W
   | Clean letters | 17 | 16 | -1 |
 
 - Reading it: the orchestrator alone was expected to save about $0.016. Most of the rest comes
-  from fewer drafts, and drafts moved both ways ad by ad (5 ads gained a draft or more, 9
-  lost one or more), so that part is likely writer noise, not the engine. On one-draft
+  from fewer drafts, and drafts moved both ways ad by ad (3 ads gained a draft or more, 8
+  lost one or more, 6 stayed), so that part is likely writer noise, not the engine. On one-draft
   letters the workflow is about $0.015 cheaper, which matches the expected saving.
 - The seconds overstate the gain: the control's halves ran four at a time with 429 back-offs,
   the workflow's two at a time. Cost doesn't depend on that.
