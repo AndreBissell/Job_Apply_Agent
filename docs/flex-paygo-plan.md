@@ -273,3 +273,23 @@ merge (the setting off costs nothing), with a note.
   being moved to standard. It does not reach the running halves (already loaded, commit 1a8e3c9,
   10 min); it made no difference there: the first 39 calls were all served by Flex, slowest 249 s,
   no fallback.
+
+### 2026-12-09 20:24 — step 5 paused part-way (owner closing VS Code)
+
+- Arm run `dev-flex-a` / `dev-flex-b` (commit 1a8e3c9, `--flex`), started about 19:13, two at a
+  time. At 20:24: **13 of 17 letters written**, $1.065 logged (about $0.082 a letter against c22's
+  $0.144), every call served by Flex so far, no fallback, no error.
+  - `dev-flex-a`: 6 of 9 done. Still to write: seek-95220951, seek-95219353, seek-95256463.
+  - `dev-flex-b`: 7 of 8 done. Still to write: seek-95140202.
+- Closing VS Code likely kills the runs; a letter in progress is lost (its calls may still be
+  billed). **To continue** (finished letters are skipped; a resumed half records its commit as
+  `1a8e3c9+<head>`, the 30-min timeout being the only code difference). The resumed letters are
+  written on a later day than the rest: note which in the results (run-day effect, judge-noise plan).
+
+      python scripts/letter_lab.py run --set v2 --split dev --engine workflow --flex --label dev-flex-a --resume --only seek-94932262 seek-95220494 seek-95110025 seek-95085104 seek-94890841 seek-95205206 seek-95220951 seek-95219353 seek-95256463
+      python scripts/letter_lab.py run --set v2 --split dev --engine workflow --flex --label dev-flex-b --resume --only seek-95158567 seek-95260505 seek-95100426 seek-95084704 seek-95191929 seek-95364016 seek-94904560 seek-95140202
+
+- Then: `letter_lab.py cost-report --set v2 dev-flex-a dev-flex-b` (c22's is
+  evals/results/v2/cost-dev-wf-a-vs-dev-wf-b.md, written today with the new Flex column),
+  `grading_panel.py v2-pack flex-a-1 dev-flex-a` and `v2-pack flex-b-1 dev-flex-b`, and the
+  results here.
