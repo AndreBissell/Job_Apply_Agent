@@ -222,6 +222,10 @@ class Requirement(BaseModel):
     # span. None/None for every other row (and for rows matched before this existed).
     years_asked: float | None = None
     years_shown: float | None = None
+    # What a years row asks for besides the time ("3+ years building data pipelines" ->
+    # "building data pipelines"); "" when it asks only for time in the field or a role
+    # like this one. None for every other row.
+    years_beyond: str | None = None
 
     @property
     def needs_user(self) -> bool:

@@ -503,6 +503,64 @@ def test_writer_is_told_a_short_years_row_is_optional_and_not_to_claim_the_years
     assert "ASKS 2+ YEARS" in head and "about 3 months" in head and "never state or imply years" in head
 
 
+def _skill_years_rows(db, fake_llm, beyond):
+    """R1 asks for years of a skill the internship shows; the dates fall short."""
+    _years_profile(db)
+    fake_llm.by_task["analyze_job"] = _analysis([
+        _req(1, "2+ years' experience building internal dashboards", "essential", "headline"),
+        _req(2, "Build REST APIs", "essential", "headline"),
+    ])
+    state, ctx = _analysed(db, fake_llm)
+    fake_llm.by_task["match_profile"] = {"matches": [
+        {"id": "R1", "status": "partial", "evidence": ["experience:14#s1"], "note": "internship",
+         "years_from": ["experience:14"], "beyond_years": beyond},
+        {"id": "R2", "status": "supported", "evidence": ["experience:12#s1"], "note": "ok",
+         "years_from": [], "beyond_years": "ignored on a row without years"},
+    ]}
+    result = execute_tool(ctx, state, "match_profile", mp.match_profile)
+    return state, ctx, result
+
+
+def test_a_short_years_row_naming_a_skill_stays_must_cover_for_that_skill(db, fake_llm):
+    """The answer key counts such a row as missed when the letter skips the skill, so only
+    rows asking for nothing but time leave must-cover; this one is checked on the skill."""
+    from app.llm.letter.tools.generate import _req_line
+
+    state, ctx, result = _skill_years_rows(db, fake_llm, " building internal dashboards. ")
+    r1, r2 = state.requirements
+    assert r1.years_beyond == "building internal dashboards"
+    assert r2.years_beyond is None
+    assert result.summary["years"]["R1"]["beyond"] == "building internal dashboards"
+    assert guardrails.short_on_years(r1) and not guardrails.years_only(r1)
+    assert [r.id for r in guardrails.must_cover(state)] == ["R1", "R2"]
+    assert guardrails.checked_text(r1) == "building internal dashboards"
+    assert guardrails.checked_text(r2) == "Build REST APIs"
+
+    head = _req_line(ctx, r1, with_evidence=False)[0]
+    assert "cover it as 'building internal dashboards'" in head
+    assert "never state or imply years" in head and "not required" not in head
+    assert "related experience" in head  # partial
+
+
+def test_beyond_years_that_still_asks_for_years_counts_as_years_only(db, fake_llm):
+    state, ctx, result = _skill_years_rows(db, fake_llm, "2+ years of dashboards")
+    r1 = state.requirements[0]
+    assert r1.years_beyond == ""
+    assert guardrails.years_only(r1)
+    assert [r.id for r in guardrails.must_cover(state)] == ["R2"]
+    assert any("still asks for years" in c for c in result.summary["corrections"])
+
+
+def test_rows_matched_before_beyond_years_existed_stay_years_only():
+    from app.llm.letter.state import Requirement
+
+    r = Requirement(id="R1", text="2+ years building dashboards", importance="essential",
+                    letter_role="headline", status="partial", evidence=["experience:1#s1"],
+                    years_asked=2.0, years_shown=0.25)
+    assert r.years_beyond is None and guardrails.years_only(r)
+    assert guardrails.checked_text(r) == r.text
+
+
 def test_rows_without_years_fields_keep_their_old_place():
     """Answer-key rows and states matched before years counting have no years fields:
     must_cover treats them exactly as before (the judge's packet reads must_cover)."""

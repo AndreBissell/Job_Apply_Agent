@@ -16,14 +16,17 @@ that hallucinates a pointer or inflates its confidence is corrected here, not tr
 
 Years-of-experience rows ("3+ years in software engineering") are counted, not
 judged: code reads the years from the wording and the profile's role dates; the model
-only names the roles doing the same kind of work (``years_from``). The row keeps its
-status, and ``guardrails.short_on_years`` keeps a row the dates fall short of out of
-must-cover (app/llm/letter/years.py).
+only names the roles doing the same kind of work (``years_from``) and what the row asks
+for besides the time (``beyond_years``). The row keeps its status. A row the dates fall
+short of leaves must-cover only when it asks for nothing but the time
+(``guardrails.years_only``); otherwise the letter covers what it asks besides the time,
+without the years (app/llm/letter/years.py).
 """
 
 from __future__ import annotations
 
 import logging
+import re
 from typing import Any, Literal
 
 from pydantic import BaseModel
@@ -37,6 +40,7 @@ from app.llm.letter.years import years_asked
 logger = logging.getLogger(__name__)
 
 MAX_EVIDENCE = 3
+_YEARS_WORD = re.compile(r"\byears?\b", re.I)  # beyond_years must not carry the time asked
 
 
 class MatchedRequirement(BaseModel):
@@ -45,6 +49,7 @@ class MatchedRequirement(BaseModel):
     evidence: list[str]
     note: str
     years_from: list[str]
+    beyond_years: str
 
 
 class ProfileMatch(BaseModel):
@@ -91,6 +96,8 @@ note: one short sentence saying why, naming what is matched or missing (for exam
 
 Requirements marked "asks N+ years" want an amount of experience. For those, years_from lists the roles (experience:<id> from the role header lines, never a sentence, qualification or skill) that are the SAME kind of work the requirement asks years of: development roles for years of software development, testing roles for years of QA. A role in another field never counts toward it, however long (a retail or hospitality job is not years of software development), and neither does study. Code adds up the dates of the roles you list, so list a role only when all of its time was that kind of work. For every other requirement years_from is empty. Judge status and evidence as usual.
 
+For those same rows, beyond_years is what the requirement asks for besides the amount of time, in the ad's own words: a specific skill, tool or activity ("4+ years of React" -> "React"; "3+ years building data pipelines in Python" -> "building data pipelines in Python"). Leave it empty when, without the time, the requirement asks only for experience in the job's field or in a role like this one ("3+ years in software development", "2 years' industry experience", "5+ years in a similar role", "4+ years of commercial engineering experience"). For every other requirement beyond_years is empty.
+
 Requirements marked implied are things a competent person in the headline item's area \
 would have. Judge them the same way, and they may share evidence with the item they \
 follow from.
@@ -135,11 +142,12 @@ def _asked(r: Requirement) -> float | None:
 
 
 def _parse(data: dict) -> ProfileMatch:
-    """``years_from`` is required in the model's schema; an answer without it (a stub,
-    an older recording) means no roles."""
+    """``years_from`` and ``beyond_years`` are required in the model's schema; an answer
+    without them (a stub, an older recording) means no roles and nothing beyond the time."""
     for m in (data or {}).get("matches", []) or []:
         if isinstance(m, dict):
             m.setdefault("years_from", [])
+            m.setdefault("beyond_years", "")
     return ProfileMatch.model_validate(data)
 
 
@@ -155,13 +163,20 @@ def _validate(
         asked = _asked(req)
         req.years_asked = asked
         req.years_shown = None
+        req.years_beyond = None
         if m is None:
             req.status, req.evidence = "gap", []
             req.note = "not assessed by the model"
-            req.years_shown = 0.0 if asked is not None else None
+            if asked is not None:
+                req.years_shown, req.years_beyond = 0.0, ""
             corrections.append(f"{req.id}: missing from the model's answer -> gap")
             continue
         if asked is not None:
+            beyond = " ".join((m.beyond_years or "").split()).strip(" .;:'\"")
+            if beyond and _YEARS_WORD.search(beyond):
+                corrections.append(f"{req.id}: beyond_years {beyond!r} still asks for years, treated as empty")
+                beyond = ""
+            req.years_beyond = beyond
             roles: list[str] = []
             for pointer in m.years_from:
                 role = ctx.index.role_of(pointer.strip().strip("[]`'\" ").strip())
@@ -208,7 +223,9 @@ def _validate(
     }
     years = [r for r in state.requirements if r.years_asked is not None]
     if years:
-        summary["years"] = {r.id: {"asked": r.years_asked, "shown": r.years_shown} for r in years}
+        summary["years"] = {
+            r.id: {"asked": r.years_asked, "shown": r.years_shown, "beyond": r.years_beyond} for r in years
+        }
     return summary
 
 

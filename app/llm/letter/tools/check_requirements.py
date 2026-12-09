@@ -102,7 +102,9 @@ def check_requirements(state: LetterState, ctx: ToolContext, tier: str = REQUIRE
 
     user = (
         "REQUIREMENTS\n"
-        + "\n".join(f"{r.id}{' (PARTIAL)' if r.status == 'partial' else ''}: {r.text}" for r in to_check)
+        + "\n".join(
+            f"{r.id}{' (PARTIAL)' if r.status == 'partial' else ''}: {guardrails.checked_text(r)}" for r in to_check
+        )
         + f"\n\nLETTER\n{draft.text}"
     )
     data = complete_json(
@@ -116,7 +118,7 @@ def check_requirements(state: LetterState, ctx: ToolContext, tier: str = REQUIRE
     }
 
     uncovered = [r for r in required if r.id not in found]
-    issues = [f"{r.id} not addressed: {r.text!r}" for r in uncovered]
+    issues = [f"{r.id} not addressed: {guardrails.checked_text(r)!r}" for r in uncovered]
     state.record_check("requirements", Check(passed=not issues, issues=issues))
     return {
         "draft": draft.version,
