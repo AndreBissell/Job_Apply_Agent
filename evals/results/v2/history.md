@@ -38,33 +38,15 @@ Change from c0, the first kept checkpoint:
 
 ## 2. Trends
 
-The kept chain as three line charts (GitHub draws them; VS Code's preview shows the code unless a Mermaid extension is installed). The table above has the same numbers.
+The kept chain as three line charts, each value written beside its dot (SVG files beside this report, written with it). The table above has the same numbers.
 
 Engine changes along the chain: c22 (agent → workflow).
 
-```mermaid
-xychart-beta
-    title "Points per letter"
-    x-axis ["c0", "c6", "c7", "c21", "c22"]
-    y-axis "Points (0-10)" 0 --> 10
-    line [7.1265, 7.3387, 7.2191, 7.7382, 7.6279]
-```
+![Points per letter](history-points.svg)
 
-```mermaid
-xychart-beta
-    title "Cost per letter at today's prices"
-    x-axis ["c0", "c6", "c7", "c21", "c22"]
-    y-axis "USD" 0 --> 0.33
-    line [0.2581, 0.2581, 0.1564, 0.1853, 0.144]
-```
+![Cost per letter at today's prices](history-cost.svg)
 
-```mermaid
-xychart-beta
-    title "Seconds per letter"
-    x-axis ["c0", "c6", "c7", "c21", "c22"]
-    y-axis "Seconds" 0 --> 610
-    line [487.253, 487.253, 204.782, 280.459, 163.112]
-```
+![Seconds per letter](history-seconds.svg)
 
 ## 3. Not kept
 
