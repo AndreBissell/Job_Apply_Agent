@@ -113,3 +113,29 @@ letter and seconds per letter are both lower, and the gate v1 scorecard has no W
   the workflow's two at a time. Cost doesn't depend on that.
 - The unclean letter (seek-95364016) hit the revision limit with a requirements row still
   failing; the agent wrote that ad clean in one draft. Judge it like any other letter.
+
+### 2026-12-09 — steps 3-4: judged, checkpoint c22, passes, kept
+
+- Opus (judge v1, ab-mean) judged `wf-a-1` and `wf-b-1` on 2026-12-08, with the control's
+  panels; `revision-optimisation-2` then recorded the control as c20 (and its step 2b arm as
+  c21, kept). Its checkpoint records c9-c21 were copied here first (commit before this one),
+  so D-A is **c22**, parent c7 by name (c21's step 2b is not in this branch's code).
+- `compare-c20-c22.md`, against the same-day control:
+
+  | | c20 agent | c22 workflow | Change |
+  |---|---|---|---|
+  | Points | 7.71 | 7.63 | -0.09, within noise (T 0.56); 7 ads up, 8 down |
+  | $ / letter | 0.196 | 0.144 | -$0.052, beyond noise |
+  | Seconds / letter | 300 | 163 | -137, beyond noise |
+  | Untrue (instances / letter) | 0.24 | 0.44 | +0.21, within noise; serious: 1 vs 0 |
+
+- **Rule:** cost and seconds both lower ✓; no WARN on points (line 2 OK, -0.09; line 3 n/a)
+  or untrue (line 5 OK) ✓. **Passes, kept.** One floor below: F10, 16 letters with no
+  personal reason (limit 15; the control had 14, within noise). The note says why it is kept:
+  a personal reason is the writer's job, not the engine's.
+- Caveats: most of the cost gain is fewer drafts, which is likely writer noise (step 2); the
+  engine's own saving is about $0.015 a letter. The seconds are inflated by the control
+  running four halves at a time against the arm's two.
+- After both branches merge, main runs the workflow with step 2b, a pair no checkpoint has
+  measured together. Both changes are small and touch different parts (the engine's step
+  order vs which rows are must-cover), so the next experiment's same-day control covers it.

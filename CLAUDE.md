@@ -32,13 +32,13 @@ LLM agent's cost and quality bottlenecks are and how to optimise them.
 Overview: README.md. Architecture: docs/ARCHITECTURE.md. DB design: docs/database-schema.md.
 
 
-## Now (updated 2026-12-08)
+## Now (updated 2026-12-09)
 
 - **Stage: optimising the cover-letter agent** — higher judge-v1 scores, lower cost per letter.
   Plan: docs/agent-optimisation-plan.md (§7 lists the experiments). **Current task: workflow as
   the default engine** (D-A) on branch `workflow-base`, merged to main by pull request. Plan:
-  docs/workflow-default-plan.md (code switched; arm run `dev-wf-a/-b` against the same-day control
-  `dev-main-a/-b`, judged with judge v1, then checkpoint D-A). Every
+  docs/workflow-default-plan.md (judged as c22 against the same-day control c20: passes, kept;
+  next: the pull request to main). Every
   paid experiment (Gemini calls, judge runs) needs the owner's go-ahead first; free analysis
   of existing data is fine. Measure on the eval set's dev split with judge v1 (rules below).
 - **Deadlines:** the Gemini trial ends **2026-12-30** (Flash intro prices double 2027-01-01);

@@ -6,12 +6,13 @@ Written by `letter_lab.py history --set v2` from `evals/results/v2/checkpoints.j
 
 Every kept checkpoint, oldest first: what is in use now is the last row.
 
-| Checkpoint | Date | Experiment | Note | Judge | Letters | Points | $ / letter | Seconds / letter | Missed rows / letter | Untrue / letter | Floors |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| c0 | 2026-11-25 | baseline | dev baseline, agent engine, judge v1 | `v1` (claude-cli) | 17 | 7.13 | $0.2581 | 487 | 0.88 | 0.47 | — |
-| c6 | 2026-12-01 | baseline | baseline, key v2 (step 5): 6 changed letters re-judged 3 times | `v1` (claude-cli, claude-cli, claude-cli) | 17 | 7.34 | $0.2581 | 487 | 0.79 | 0.39 | — |
-| c7 | 2026-12-02 | E4 | arm 4: writer thinking medium + forward-looking readiness links; code in 4488136 | `v1` (claude-cli) | 17 | 7.22 | $0.1564 | 205 | 1.35 | 0.41 | all met (gate v1, pooled with c8) |
-| c21 | 2026-12-09 | E7 | Step 2b + checker id fix vs c20, same writer day. Revisions 0.76 vs 0.82, cost -$0.011, points +0.02: all within noise. Kept despite the line-10 WARN (the cost gain is not beyond noise): requirement failures fell 5 -> 2 as meant, at no cost in points or untrue (owner: keep if it passes). | `v1` (claude-cli) | 17 | 7.74 | $0.1853 | 280 | 1.12 | 0.24 | all met (gate v1) |
+| Checkpoint | Date | Experiment | Engine | Note | Judge | Letters | Points | $ / letter | Seconds / letter | Missed rows / letter | Untrue / letter | Floors |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| c0 | 2026-11-25 | baseline | agent | dev baseline, agent engine, judge v1 | `v1` (claude-cli) | 17 | 7.13 | $0.2581 | 487 | 0.88 | 0.47 | — |
+| c6 | 2026-12-01 | baseline | agent | baseline, key v2 (step 5): 6 changed letters re-judged 3 times | `v1` (claude-cli, claude-cli, claude-cli) | 17 | 7.34 | $0.2581 | 487 | 0.79 | 0.39 | — |
+| c7 | 2026-12-02 | E4 | agent | arm 4: writer thinking medium + forward-looking readiness links; code in 4488136 | `v1` (claude-cli) | 17 | 7.22 | $0.1564 | 205 | 1.35 | 0.41 | all met (gate v1, pooled with c8) |
+| c21 | 2026-12-09 | E7 | agent | Step 2b + checker id fix vs c20, same writer day. Revisions 0.76 vs 0.82, cost -$0.011, points +0.02: all within noise. Kept despite the line-10 WARN (the cost gain is not beyond noise): requirement failures fell 5 -> 2 as meant, at no cost in points or untrue (owner: keep if it passes). | `v1` (claude-cli) | 17 | 7.74 | $0.1853 | 280 | 1.12 | 0.24 | all met (gate v1) |
+| c22 | 2026-12-09 | D-A | workflow | Workflow engine instead of the agent, written the same day as the control c20 (agent on the same letter code). Points -0.09 (within noise), cost -$0.052 and -137 s (beyond noise). Kept below floor F10 (16 letters with no personal reason, limit 15; the control had 14, within noise): a personal reason is the writer's, not the engine's. Parent c7 by name: c21 (step 2b) is not in this branch's code. | `v1` (claude-cli) | 17 | 7.63 | $0.1440 | 163 | 1.00 | 0.44 | **below F10** (gate v1) |
 
 *Floors*: the quality gate's floors the checkpoint is below, as `checkpoint --gate` recorded them (docs/quality-gate-plan.md; warnings only, never a refusal). A dash: not gated.
 
@@ -23,6 +24,7 @@ Change from the parent:
 | c6 | c0 | not comparable (c0 has no fingerprint) | not comparable (c0 has no fingerprint) | not comparable (c0 has no fingerprint) | not comparable (c0 has no fingerprint) | not comparable (c0 has no fingerprint) |
 | c7 | c6 | -0.12, within noise (T 0.54) | -$0.1017, beyond noise (T $0.0473) | -282, beyond noise (T 53) | +0.56, beyond noise (T 0.42) | +0.02, within noise (T 0.19) |
 | c21 | c7 | +0.52, within noise (T 0.56) | +$0.0289, within noise (T $0.0473) | +76, beyond noise (T 53) | -0.24, within noise (T 0.43) | -0.18, within noise (T 0.21) |
+| c22 | c7 | +0.41, within noise (T 0.56) | -$0.0124, within noise (T $0.0473) | -42, within noise (T 53) | -0.35, within noise (T 0.43) | +0.03, within noise (T 0.21) |
 
 Change from c0, the first kept checkpoint:
 
@@ -32,49 +34,52 @@ Change from c0, the first kept checkpoint:
 | c6 | c0 | not comparable (c0 has no fingerprint) | not comparable (c0 has no fingerprint) | not comparable (c0 has no fingerprint) | not comparable (c0 has no fingerprint) | not comparable (c0 has no fingerprint) |
 | c7 | c0 | not comparable (c0 has no fingerprint) | not comparable (c0 has no fingerprint) | not comparable (c0 has no fingerprint) | not comparable (c0 has no fingerprint) | not comparable (c0 has no fingerprint) |
 | c21 | c0 | not comparable (c0 has no fingerprint) | not comparable (c0 has no fingerprint) | not comparable (c0 has no fingerprint) | not comparable (c0 has no fingerprint) | not comparable (c0 has no fingerprint) |
+| c22 | c0 | not comparable (c0 has no fingerprint) | not comparable (c0 has no fingerprint) | not comparable (c0 has no fingerprint) | not comparable (c0 has no fingerprint) | not comparable (c0 has no fingerprint) |
 
 ## 2. Trends
 
 The kept chain as three line charts (GitHub draws them; VS Code's preview shows the code unless a Mermaid extension is installed). The table above has the same numbers.
 
+Engine changes along the chain: c22 (agent → workflow).
+
 ```mermaid
 xychart-beta
     title "Points per letter"
-    x-axis ["c0", "c6", "c7", "c21"]
+    x-axis ["c0", "c6", "c7", "c21", "c22"]
     y-axis "Points (0-10)" 0 --> 10
-    line [7.1265, 7.3387, 7.2191, 7.7382]
+    line [7.1265, 7.3387, 7.2191, 7.7382, 7.6279]
 ```
 
 ```mermaid
 xychart-beta
     title "Cost per letter at today's prices"
-    x-axis ["c0", "c6", "c7", "c21"]
+    x-axis ["c0", "c6", "c7", "c21", "c22"]
     y-axis "USD" 0 --> 0.33
-    line [0.2581, 0.2581, 0.1564, 0.1853]
+    line [0.2581, 0.2581, 0.1564, 0.1853, 0.144]
 ```
 
 ```mermaid
 xychart-beta
     title "Seconds per letter"
-    x-axis ["c0", "c6", "c7", "c21"]
+    x-axis ["c0", "c6", "c7", "c21", "c22"]
     y-axis "Seconds" 0 --> 610
-    line [487.253, 487.253, 204.782, 280.459]
+    line [487.253, 487.253, 204.782, 280.459, 163.112]
 ```
 
 ## 3. Not kept
 
 Experiments that were tried and not adopted, against their parent (failures stay on record, D4).
 
-| Checkpoint | Date | Experiment | Verdict | Note | Parent | Points | $ / letter | Seconds / letter | Missed rows / letter | Untrue / letter | Floors |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| c11 | 2026-12-04 | E3 | none | same-day control for E3: c7's settings (writer thinking medium), every switch at its default; written and judged alongside the tier arm (half a split across a laptop shutdown, both arms alike). Below F1 and F10: today's settings, not a change, so recorded as is | c7 | +0.75, beyond noise (T 0.56) | +$0.0292, within noise (T $0.0473) | +65, beyond noise (T 53) | -0.53, beyond noise (T 0.43) | -0.24, beyond noise (T 0.21) | **below F1, F10** (gate v1) |
-| c12 | 2026-12-04 | E3 | fail | E3 tier on (LETTER_SHOULD_ADDRESS=1), supported + partial important mentions; vs c11: missed rows 0.82 -> 0.26/letter (7 better, 2 worse) PASS, points -0.08 PASS, untrue 3 -> 2 PASS, weak + mix-up 8.5 -> 22 FAIL (cap 11.5), 0 over 340 words and cost +$0.028 PASS. Fails guard 3 only: plan says one retry with the tier narrowed to supported rows | c7 | +0.67, beyond noise (T 0.56) | +$0.0571, beyond noise (T $0.0473) | +94, beyond noise (T 53) | -1.09, beyond noise (T 0.43) | -0.29, beyond noise (T 0.21) | **below F1, F10** (gate v1) |
-| c13 | 2026-12-04 | E3 | fail | E3 retry, tier narrowed to supported rows (LETTER_SHOULD_ADDRESS=supported), 1.71 tier rows/letter vs 3.06 in c12; vs c11: missed rows 0.82 -> 0.62/letter (6 better, 2 worse) FAIL (needs <= 0.41), points -0.20 PASS, untrue 3 -> 4 PASS, weak + mix-up 8.5 -> 19.5 FAIL (cap 11.5), 0 over 340 words and cost +$0.012 PASS. Fails guards 1 and 3: the plan's one retry is spent, the tier stays off | c7 | +0.55, within noise (T 0.56) | +$0.0414, within noise (T $0.0473) | +46, within noise (T 53) | -0.74, beyond noise (T 0.43) | -0.18, within noise (T 0.21) | all met (gate v1) |
-| c14 | 2026-12-07 | E7 | none | same-day control for revision optimisation A+B+C: the arm's commit 61c67fb with LETTER_REVISION_CONTROL=1 (no trim, no one-try release, claims fixes on strong); written and judged alongside the arm | c7 | +0.77, beyond noise (T 0.56) | +$0.0083, within noise (T $0.0473) | +20, within noise (T 53) | -0.26, within noise (T 0.43) | -0.29, beyond noise (T 0.21) | all met (gate v1) |
-| c15 | 2026-12-07 | E7 | fail | revision optimisation A (trim on mid@low) + B (one-try rows) + C (claims-only fixes on mid), commit 61c67fb; vs same-day control c14: points -0.73 (4 better, 10 worse; the 2 biggest drops, -4.62 and -2.75, are trimmed letters), revisions 0.76 vs 0.53 FAIL, cost +$0.045 FAIL, 0 over 340 words PASS, gate WARN on line 3 FAIL. 6 of 13 revisions and both budget stops are a writer fault unrelated to the change (4 letters with no line breaks; future_work/writer-flat-letters.md); without them revisions 0.41. B never fired; 3 trims, 1 rejected; C ran twice. Not kept | c7 | +0.04, within noise (T 0.56) | +$0.0271, within noise (T $0.0473) | +69, beyond noise (T 53) | +0.00, within noise (T 0.43) | -0.18, within noise (T 0.21) | **below F10** (gate v1) |
-| c16 | 2026-12-07 | E7 | fail | revision-optimisation-2 steps 1+2: length rule + years-of-experience rows out of must-cover + checker id fix, commit b758436. vs c14: revisions 0.53 -> 0.24 (second unjudged run 0.35), cost $0.165 -> $0.143, 0 letters over 340 (all pass); points 7.99 -> 7.30 (-0.70, 2 better / 12 worse), the 7 years ads -1.25, the other 10 -0.31; one high untrue (B: 'experience building integrations'). Fails on points vs c14; vs parent c7 only CHECKs (lines 2,3,6,7), floors F1 and F10 below. Not kept pending the owner; next per gate: one more judged draw (dev-yf2 is written). | c7 | +0.08, within noise (T 0.56) | -$0.0129, within noise (T $0.0473) | +27, within noise (T 53) | -0.09, within noise (T 0.43) | -0.12, within noise (T 0.21) | **below F1, F10** (gate v1, pooled with c17) |
-| c18 | 2026-12-08 | E7 | fail | revision-optimisation-2 step 1 alone: length rule (about 250-300 words, never over 340), commit 3a69af9, run 2026-12-07 beside c14, judged 2026-12-08. vs c14: points 7.99 -> 7.36 (-0.64, beyond noise; relevant -0.59 within noise), cost $0.165 -> $0.145, 0 letters over 340, mean words 306 = c14; 2.5 high missed rows (c14 0), 6 untrue (c14 2). Alone vs c14 line 2 would WARN, so fails the rule. vs parent c7+c8 all OK (-0.21). Not kept pending the owner. | c7 | +0.14, within noise (T 0.56) | -$0.0117, within noise (T $0.0473) | -12, within noise (T 53) | -0.15, within noise (T 0.43) | -0.06, within noise (T 0.21) | all met (gate v1, pooled with c19) |
-| c20 | 2026-12-09 | E7 | none | Same-day control (2026-12-08) for step 2b and for D-A: main's letter code, agent engine (branch rev2-control, 6b28130). | c7 | +0.50, within noise (T 0.56) | +$0.0397, within noise (T $0.0473) | +95, beyond noise (T 53) | -0.41, within noise (T 0.43) | -0.18, within noise (T 0.21) | **below F1** (gate v1) |
+| Checkpoint | Date | Experiment | Engine | Verdict | Note | Parent | Points | $ / letter | Seconds / letter | Missed rows / letter | Untrue / letter | Floors |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| c11 | 2026-12-04 | E3 | agent | none | same-day control for E3: c7's settings (writer thinking medium), every switch at its default; written and judged alongside the tier arm (half a split across a laptop shutdown, both arms alike). Below F1 and F10: today's settings, not a change, so recorded as is | c7 | +0.75, beyond noise (T 0.56) | +$0.0292, within noise (T $0.0473) | +65, beyond noise (T 53) | -0.53, beyond noise (T 0.43) | -0.24, beyond noise (T 0.21) | **below F1, F10** (gate v1) |
+| c12 | 2026-12-04 | E3 | agent | fail | E3 tier on (LETTER_SHOULD_ADDRESS=1), supported + partial important mentions; vs c11: missed rows 0.82 -> 0.26/letter (7 better, 2 worse) PASS, points -0.08 PASS, untrue 3 -> 2 PASS, weak + mix-up 8.5 -> 22 FAIL (cap 11.5), 0 over 340 words and cost +$0.028 PASS. Fails guard 3 only: plan says one retry with the tier narrowed to supported rows | c7 | +0.67, beyond noise (T 0.56) | +$0.0571, beyond noise (T $0.0473) | +94, beyond noise (T 53) | -1.09, beyond noise (T 0.43) | -0.29, beyond noise (T 0.21) | **below F1, F10** (gate v1) |
+| c13 | 2026-12-04 | E3 | agent | fail | E3 retry, tier narrowed to supported rows (LETTER_SHOULD_ADDRESS=supported), 1.71 tier rows/letter vs 3.06 in c12; vs c11: missed rows 0.82 -> 0.62/letter (6 better, 2 worse) FAIL (needs <= 0.41), points -0.20 PASS, untrue 3 -> 4 PASS, weak + mix-up 8.5 -> 19.5 FAIL (cap 11.5), 0 over 340 words and cost +$0.012 PASS. Fails guards 1 and 3: the plan's one retry is spent, the tier stays off | c7 | +0.55, within noise (T 0.56) | +$0.0414, within noise (T $0.0473) | +46, within noise (T 53) | -0.74, beyond noise (T 0.43) | -0.18, within noise (T 0.21) | all met (gate v1) |
+| c14 | 2026-12-07 | E7 | agent | none | same-day control for revision optimisation A+B+C: the arm's commit 61c67fb with LETTER_REVISION_CONTROL=1 (no trim, no one-try release, claims fixes on strong); written and judged alongside the arm | c7 | +0.77, beyond noise (T 0.56) | +$0.0083, within noise (T $0.0473) | +20, within noise (T 53) | -0.26, within noise (T 0.43) | -0.29, beyond noise (T 0.21) | all met (gate v1) |
+| c15 | 2026-12-07 | E7 | agent | fail | revision optimisation A (trim on mid@low) + B (one-try rows) + C (claims-only fixes on mid), commit 61c67fb; vs same-day control c14: points -0.73 (4 better, 10 worse; the 2 biggest drops, -4.62 and -2.75, are trimmed letters), revisions 0.76 vs 0.53 FAIL, cost +$0.045 FAIL, 0 over 340 words PASS, gate WARN on line 3 FAIL. 6 of 13 revisions and both budget stops are a writer fault unrelated to the change (4 letters with no line breaks; future_work/writer-flat-letters.md); without them revisions 0.41. B never fired; 3 trims, 1 rejected; C ran twice. Not kept | c7 | +0.04, within noise (T 0.56) | +$0.0271, within noise (T $0.0473) | +69, beyond noise (T 53) | +0.00, within noise (T 0.43) | -0.18, within noise (T 0.21) | **below F10** (gate v1) |
+| c16 | 2026-12-07 | E7 | agent | fail | revision-optimisation-2 steps 1+2: length rule + years-of-experience rows out of must-cover + checker id fix, commit b758436. vs c14: revisions 0.53 -> 0.24 (second unjudged run 0.35), cost $0.165 -> $0.143, 0 letters over 340 (all pass); points 7.99 -> 7.30 (-0.70, 2 better / 12 worse), the 7 years ads -1.25, the other 10 -0.31; one high untrue (B: 'experience building integrations'). Fails on points vs c14; vs parent c7 only CHECKs (lines 2,3,6,7), floors F1 and F10 below. Not kept pending the owner; next per gate: one more judged draw (dev-yf2 is written). | c7 | +0.08, within noise (T 0.56) | -$0.0129, within noise (T $0.0473) | +27, within noise (T 53) | -0.09, within noise (T 0.43) | -0.12, within noise (T 0.21) | **below F1, F10** (gate v1, pooled with c17) |
+| c18 | 2026-12-08 | E7 | agent | fail | revision-optimisation-2 step 1 alone: length rule (about 250-300 words, never over 340), commit 3a69af9, run 2026-12-07 beside c14, judged 2026-12-08. vs c14: points 7.99 -> 7.36 (-0.64, beyond noise; relevant -0.59 within noise), cost $0.165 -> $0.145, 0 letters over 340, mean words 306 = c14; 2.5 high missed rows (c14 0), 6 untrue (c14 2). Alone vs c14 line 2 would WARN, so fails the rule. vs parent c7+c8 all OK (-0.21). Not kept pending the owner. | c7 | +0.14, within noise (T 0.56) | -$0.0117, within noise (T $0.0473) | -12, within noise (T 53) | -0.15, within noise (T 0.43) | -0.06, within noise (T 0.21) | all met (gate v1, pooled with c19) |
+| c20 | 2026-12-09 | E7 | agent | none | Same-day control (2026-12-08) for step 2b and for D-A: main's letter code, agent engine (branch rev2-control, 6b28130). | c7 | +0.50, within noise (T 0.56) | +$0.0397, within noise (T $0.0473) | +95, beyond noise (T 53) | -0.41, within noise (T 0.43) | -0.18, within noise (T 0.21) | **below F1** (gate v1) |
 
 ## 4. Measure checkpoints
 
