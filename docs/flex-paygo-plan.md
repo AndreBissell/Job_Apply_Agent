@@ -83,7 +83,8 @@ takes per-call `headers` and `timeout` (ms), and `usage_metadata.traffic_type` e
    the provider is Gemini on Vertex, the location is `global`, and the model is on a Flex list
    in client.py (the three tier models above). Otherwise the call goes standard and logs why,
    once.
-5. **When Flex can't serve:** a Flex call gets a 10-minute timeout. On a 429, a 5xx or a
+5. **When Flex can't serve:** a Flex call gets a 10-minute timeout (30 minutes, Google's maximum,
+   since the owner's change of 2026-12-09 below). On a 429, a 5xx or a
    timeout, it is **retried once on standard** at once, with no backoff and no Flex retry
    loop, so a letter never stalls on Flex capacity. Every fallback is logged as a WARNING and
    recorded (decision 6). How often it happens is one of the experiment's results.
@@ -149,11 +150,12 @@ changes the price, not the letter):
   allows some fallbacks;
 - (b) **≥ 80%** of the run's Gemini calls served by Flex (`service_tier`);
 - (c) all 17 letters return a draft, and no run fails because of Flex;
-- (d) seconds per letter **≤ 600** (c22: 163). Background letters can wait, but not forever;
+- (d) ~~seconds per letter **≤ 600** (c22: 163)~~ **reported, not a pass/fail line** (owner,
+  2026-12-09, mid-run; see the Decision log);
 - (e) gate v1 shows no WARN on points (lines 2, 3) or untrue. Same model and prompt, so this
   should hold; a WARN would mean something else changed.
 
-Passes when all five hold. **Kept** means the code merges with the setting. Whether it is on by
+Passes when (a), (b), (c) and (e) hold. **Kept** means the code merges with the setting. Whether it is on by
 default is step 8. If (a) or (b) fails because Flex is often unavailable, the code can still
 merge (the setting off costs nothing), with a note.
 
@@ -259,3 +261,15 @@ merge (the setting off costs nothing), with a note.
 - A first attempt failed before its row was written: app.db had not been migrated to
   `a5c2e8f1d407` (CLAUDE.md: scripts need `alembic upgrade head` first). That one small-tier call
   (a fraction of a cent) is not in llm_usage. Migrated, then re-run as above.
+
+### 2026-12-09 — owner, mid-run: time is reported, not a gate; Flex timeout 30 min
+
+- While the arm run was going (about 9-18 min a letter so far, against c22's 2.7), the owner
+  dropped rule (d): a version of the app where letters are started and collected a day later is
+  valid, so what matters is that quality holds on Flex, not how long a letter takes. **Written
+  after seeing partial timings**, so (d) is no longer a line the verdict rests on; the seconds are
+  still reported in full. Rules (a), (b), (c) and (e) are unchanged.
+- `FLEX_TIMEOUT_MS` 10 -> 30 min (Google's maximum), so a slow Flex call is waited for instead of
+  being moved to standard. It does not reach the running halves (already loaded, commit 1a8e3c9,
+  10 min); it made no difference there: the first 39 calls were all served by Flex, slowest 249 s,
+  no fallback.

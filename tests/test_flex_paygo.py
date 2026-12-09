@@ -111,7 +111,7 @@ def test_inside_the_context_every_tier_model_asks_for_flex(fake, model):
     (call,) = fake.calls
     assert call["flex"] and call["model"] == model
     assert call["headers"]["X-Vertex-AI-LLM-Request-Type"] == "shared"  # both headers: no PT first
-    assert call["timeout"] == client.FLEX_TIMEOUT_MS == 600_000
+    assert call["timeout"] == client.FLEX_TIMEOUT_MS == 1_800_000  # Google's 30-min maximum
 
 
 def test_flex_models_are_the_three_default_tier_models():

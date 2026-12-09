@@ -628,7 +628,9 @@ def _gemini_config(
 # ---------------------------------------------------------------------------
 FLEX_MODELS = frozenset({"gemini-3.1-pro-preview", "gemini-3.8-flash", "gemini-3.1-flash-lite"})
 FLEX_HEADERS = {"X-Vertex-AI-LLM-Request-Type": "shared", "X-Vertex-AI-LLM-Shared-Request-Type": "flex"}
-FLEX_TIMEOUT_MS = 10 * 60 * 1000  # a Flex call that takes longer goes standard (Google's cap is 30 min)
+# A Flex call that takes longer goes standard. Google's maximum (owner, 2026-12-09: background
+# letters may take as long as they need; was 10 min, no E2 call came near it).
+FLEX_TIMEOUT_MS = 30 * 60 * 1000
 
 # On for the calls made inside ``flex_calls()``. A ContextVar, so it stays on its own thread:
 # the letter worker's setting never reaches the scoring worker.
