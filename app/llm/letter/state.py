@@ -20,7 +20,6 @@ user's row simply doesn't resolve — claim checking (stage 1) is a lookup.
 
 from __future__ import annotations
 
-import datetime
 import re
 from typing import Literal
 
@@ -93,8 +92,6 @@ class ProfileIndex:
             if v
         }
         self._heads: dict[str, str] = {}  # experience pointer -> "Title at Org (span)", no description
-        # experience pointer -> (start, end or None for "present"); roles with no start date are not here
-        self._dates: dict[str, tuple[datetime.date, datetime.date | None]] = {}
         if profile.summary:
             self._text["profile:summary"] = profile.summary.strip()
         for q in profile.qualifications:
@@ -108,8 +105,6 @@ class ProfileIndex:
             span = f" ({_year(e.start_date)}–{_year(e.end_date)})" if e.start_date or e.end_date else ""
             head = f"{e.title}{org}{span}"
             self._heads[f"experience:{e.id}"] = head
-            if e.start_date:
-                self._dates[f"experience:{e.id}"] = (e.start_date, e.end_date)
             self._text[f"experience:{e.id}"] = (
                 f"{head}: {e.description.strip()}" if e.description else head
             )
@@ -121,24 +116,6 @@ class ProfileIndex:
         if not is_valid_pointer(pointer):
             return None
         return self._text.get(pointer)
-
-    def role_of(self, pointer: str) -> str | None:
-        """The whole-role pointer (``experience:12``) a role or sentence pointer names, or
-        None when it is not a known experience."""
-        m = _POINTER_RE.match((pointer or "").strip())
-        if not m or m.group("kind") != "experience":
-            return None
-        role = f"experience:{m.group('id')}"
-        return role if role in self._heads else None
-
-    def years_in(self, roles: list[str], today: datetime.date | None = None) -> float:
-        """Years the given roles span by their dates (overlaps counted once; an open end
-        is today). A role with no start date adds nothing: undated is not evidence of time."""
-        from app.llm.letter.years import span_years
-
-        today = today or datetime.date.today()
-        spans = [(start, min(end or today, today)) for start, end in (self._dates[r] for r in roles if r in self._dates)]
-        return span_years(spans)
 
     def prompt_catalog(self) -> str:
         """The profile as an LLM-readable list of citable pointers.
@@ -217,15 +194,6 @@ class Requirement(BaseModel):
     status: RequirementStatus = "unknown"
     note: str | None = None  # match_profile's one-line reason (e.g. "Tableau, not Power BI")
     user_decision: UserDecision | None = None
-    # Years-of-experience rows (app/llm/letter/years.py), set by match_profile: the least
-    # years the row asks for, and the years the profile's roles of the same kind of work
-    # span. None/None for every other row (and for rows matched before this existed).
-    years_asked: float | None = None
-    years_shown: float | None = None
-    # What a years row asks for besides the time ("3+ years building data pipelines" ->
-    # "building data pipelines"); "" when it asks only for time in the field or a role
-    # like this one. None for every other row.
-    years_beyond: str | None = None
 
     @property
     def needs_user(self) -> bool:

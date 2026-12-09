@@ -11,13 +11,10 @@ requirement. The writer, the reviser and ``check_requirements`` all read it, so
 "what the letter must cover" can't mean three different things:
 
     must_cover     headline items, and essential mentions, the profile supports
-                   (fully or partly) with more than a skill listing, except
-                   years-only rows the profile's dates fall short of (a short
-                   years row naming a skill stays, checked on that skill).
+                   (fully or partly) with more than a skill listing.
                    check_requirements BLOCKS if one is missing
-    may_use        other supported/partial mentions and implied items, anything
-                   backed only by listed skills, and years-only rows the dates
-                   fall short of: use if they fit, never required
+    may_use        other supported/partial mentions and implied items, and anything
+                   backed only by listed skills: use if they fit, never required
     do_not_claim   gaps and anything the user chose to leave out: not mentioned,
                    not written around
     eligibility    not_for_letter items: never in the letter (a job-card note)
@@ -45,44 +42,13 @@ def listing_only(r: Requirement) -> bool:
     return bool(r.evidence) and all(p.startswith("skill:") for p in r.evidence)
 
 
-def short_on_years(r: Requirement) -> bool:
-    """A years-of-experience row ("3+ years in software engineering") that the profile's
-    roles of the same kind of work, by their dates, don't reach (app/llm/letter/years.py).
-    The letter can't meet it without stretching, so it is never required: requiring it
-    made 32 of 52 requirement revisions chase rows the answer key calls gaps, half of them
-    still missing after the rewrite (revision-optimisation-2 plan, step 2)."""
-    return r.years_asked is not None and (r.years_shown or 0.0) < r.years_asked
-
-
-def years_only(r: Requirement) -> bool:
-    """A short-on-years row that asks for nothing but time in the field or a role like
-    this one ("3+ years in software development"). Only these leave must-cover: a row
-    that also names a skill or activity ("2+ years building data pipelines") stays
-    must-cover for that skill, which the answer key can count as missed. Rows matched
-    before ``years_beyond`` existed (None) are treated as years only."""
-    return short_on_years(r) and not r.years_beyond
-
-
-def checked_text(r: Requirement) -> str:
-    """The row as the letter must answer it: a short-on-years row that names a skill is
-    answered by that skill, without the years (which the letter must never claim)."""
-    if short_on_years(r) and r.years_beyond:
-        return r.years_beyond
-    return r.text
-
-
-def _required_role(r: Requirement) -> bool:
-    return r.letter_role == "headline" or (r.letter_role == "mention" and r.importance == "essential")
-
-
 def must_cover(state: LetterState) -> list[Requirement]:
     return [
         r for r in state.requirements
         if r.status in _COVERED
         and not _left_out(r)
         and not listing_only(r)
-        and not years_only(r)
-        and _required_role(r)
+        and (r.letter_role == "headline" or (r.letter_role == "mention" and r.importance == "essential"))
     ]
 
 
@@ -92,10 +58,7 @@ def may_use(state: LetterState) -> list[Requirement]:
         r for r in state.requirements
         if r.status in _COVERED
         and not _left_out(r)
-        and (
-            r.letter_role in ("mention", "implied")
-            or (r.letter_role == "headline" and (listing_only(r) or years_only(r)))
-        )
+        and (r.letter_role in ("mention", "implied") or (r.letter_role == "headline" and listing_only(r)))
         and r.id not in required
     ]
 

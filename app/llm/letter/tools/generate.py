@@ -24,7 +24,6 @@ from app.llm.letter import guardrails
 from app.llm.letter.runner import ToolContext, ToolError
 from app.llm.letter.state import Claim, LetterState, Requirement
 from app.llm.letter.style import style_guide_prompt, voice_prompt
-from app.llm.letter.years import describe
 from app.llm.letter.tools.style_lint import word_count
 from app.models import JobListing
 
@@ -176,19 +175,6 @@ def _req_line(ctx: ToolContext, r: Requirement, with_evidence: bool) -> list[str
     head = f"- {r.id} [{r.importance}, theme: {r.theme}] {r.text}"
     if guardrails.listing_only(r):
         head += "  (LISTED SKILL ONLY: at most 'skills in / knowledge of'; never claim experience with it)"
-    elif guardrails.years_only(r):
-        head += (
-            f"  (ASKS {r.years_asked:g}+ YEARS; the profile's roles of this kind span "
-            f"{describe(r.years_shown or 0.0)}: never state or imply years of experience; not "
-            "required, so use the related work only as what it is, and never point out the shortfall)"
-        )
-    elif guardrails.short_on_years(r):
-        head += (
-            f"  (ASKS {r.years_asked:g}+ YEARS; the profile's roles of this kind span "
-            f"{describe(r.years_shown or 0.0)}: cover it as {r.years_beyond!r} with the evidence below, "
-            "never state or imply years of experience, and never point out the shortfall"
-            + ("; frame it honestly as related experience)" if r.status == "partial" else ")")
-        )
     elif r.status == "partial":
         head += "  (PARTIAL: frame honestly as related experience)"
     lines = [head]

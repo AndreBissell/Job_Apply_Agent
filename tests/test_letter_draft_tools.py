@@ -810,21 +810,6 @@ def test_requirements_id_copied_with_its_partial_marker_still_counts(db, fake):
     assert s["passed"] is True and s["uncovered"] == []
 
 
-def test_requirements_checks_a_short_years_row_on_its_skill_not_its_years(db, fake):
-    # A letter can never show the years, so asking the checker about them failed every
-    # draft; the row is checked on what it asks besides the time.
-    row = _req("R1", "3+ years' experience building REST APIs", status="partial",
-               evidence=["experience:12#s1"])
-    row.years_asked, row.years_shown, row.years_beyond = 3.0, 0.25, "building REST APIs"
-    fake.responses["check_requirements"] = {"items": [_item("R1", False)]}
-    state, ctx = _req_state(db, requirements=[row])
-    s = _run_reqs(ctx, state)
-    user = fake.calls[-1]["user"]
-    assert "R1 (PARTIAL): building REST APIs" in user and "3+ years" not in user
-    assert s["uncovered"] == ["R1"]
-    assert state.latest_draft.checks["requirements"].issues == ["R1 not addressed: 'building REST APIs'"]
-
-
 def test_requirements_missing_item_in_report_is_uncovered(db, fake):
     fake.responses["check_requirements"] = {"items": [_item("R1", True, "built REST APIs for three teams")]}
     state, ctx = _req_state(db)
