@@ -293,3 +293,6 @@ merge (the setting off costs nothing), with a note.
   evals/results/v2/cost-dev-wf-a-vs-dev-wf-b.md, written today with the new Flex column),
   `grading_panel.py v2-pack flex-a-1 dev-flex-a` and `v2-pack flex-b-1 dev-flex-b`, and the
   results here.
+- **20:25 — `dev-flex-b` finished** (all 8, so it needs no resume): $0.0676 and 444 s a letter,
+  **40 of 40 calls served by Flex**, no fallback, no error, every letter passed its tool checks.
+  Opus panel **`flex-b-1` packed** (8 packets). Only `dev-flex-a` (3 letters) is left to resume.
