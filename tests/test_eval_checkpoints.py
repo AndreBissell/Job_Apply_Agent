@@ -142,9 +142,11 @@ def test_allowlist_is_pinned():
     assert ec.COMPARABLE_KEYS == ("set", "split", "judge", "scorer_sha256", "judgings")
     assert ec.SETTINGS_KEYS == ("run", "judge_tags", "judge_backends", "commit", "engine", "models", "thinking",
                                 "prices_seen", "given_by_hand",  # given_by_hand: D13, added on purpose in step 2
-                                "rejudged")  # rejudged: judge-noise plan step 6, added on purpose
+                                "rejudged",  # rejudged: judge-noise plan step 6, added on purpose
+                                "service_tier")  # service_tier: docs/flex-paygo-plan.md step 3, added on purpose
     assert ec.REJUDGED_KEYS == ("key", "stale", "by")
     assert ec.TASK_KEYS == ("model", "calls", "in", "cached", "out", "think", "cost_usd", "ms")
+    assert ec.TASK_FLEX_KEYS == ("calls", "in", "cached", "out", "think")  # by_task.<task>.flex: flex-paygo plan
     assert ec.PROBLEM_KEYS == ("n", "low", "high", "lost")
 
 

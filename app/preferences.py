@@ -62,6 +62,11 @@ DEFAULTS: dict = {
     # letter_settings), so lowering this below the auto-letter score changes nothing.
     "letter_loop_min_score": DEFAULT_LETTER_LOOP_MIN_SCORE,
     "letter_engine": DEFAULT_LETTER_ENGINE,
+    # Background letters on Gemini's Flex PayGo tier: the same models and prompts at half
+    # price, but slower (docs/flex-paygo-plan.md). Only letters the idle loop writes (and the
+    # Overview's band letters); a clicked Rewrite / Write a letter is always standard. Off until
+    # the E2 experiment's verdict (plan step 8).
+    "letter_flex_enabled": False,
     # The pipeline's side outputs (plan §5.6, §6), each one extra model call per full run
     # when it has something to work on: résumé notes (mid), learning suggestions for gaps
     # you confirmed (small), answers to screening questions in the ad (mid). Off = no call.
@@ -207,6 +212,7 @@ def letter_settings(db: Session, profile_id: int) -> dict:
         loop_min = DEFAULT_LETTER_LOOP_MIN_SCORE
     enabled = prefs["letter_loop_enabled"]
     engine = prefs["letter_engine"]
+    flex = prefs.get("letter_flex_enabled")
     # tool -> its toggle; a non-bool stored value reads as the default (on)
     side = [tool for tool, key in SIDE_OUTPUT_TOGGLES.items() if prefs.get(key) is not False]
     limits = {
@@ -221,6 +227,7 @@ def letter_settings(db: Session, profile_id: int) -> dict:
         "loop_min_score": loop_min,
         "pipeline_min_score": max(auto_min, loop_min),
         "engine": engine if engine in LETTER_ENGINES else DEFAULT_LETTER_ENGINE,
+        "flex": flex is True,  # background letters on Flex PayGo; anything but a stored true is off
         "side_outputs": tuple(side),  # the side-output tools a new pipeline run may call
         "limits": limits,  # the Budget fields a new pipeline run opens with
     }

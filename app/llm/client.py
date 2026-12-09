@@ -33,10 +33,15 @@ Cross-cutting behaviour that lives here so callers don't reimplement it:
   * ``mid`` / ``strong`` calls are refused with ``BudgetExceededError`` once the
     daily or total USD cap in ``profiles.preferences`` is reached. ``small``
     keeps running so scanning still works.
+  * inside ``with flex_calls():`` a Gemini call on Vertex asks for Flex PayGo
+    (half price, slower; docs/flex-paygo-plan.md). A call Flex can't serve is
+    retried once on standard, and the row records which tier served it.
 """
 
 from __future__ import annotations
 
+import contextlib
+import contextvars
 import json
 import logging
 import os
@@ -179,15 +184,26 @@ PRICES: dict[str, tuple[float, float, float]] = {
 }
 
 
+# A Flex PayGo call bills at this share of the standard price (Google: 50% off, preview).
+# Applied only when the response says Flex served the call (``Usage.service_tier``).
+FLEX_DISCOUNT = 0.5
+
+# Service tiers recorded in llm_usage.service_tier. NULL (old rows, other providers) = standard.
+STANDARD, FLEX = "standard", "flex"
+
+
 @dataclass
 class Usage:
     """Token counts for one call. ``input_tokens`` includes ``cached_tokens``;
-    ``output_tokens`` excludes ``thinking_tokens`` (both bill at the output rate)."""
+    ``output_tokens`` excludes ``thinking_tokens`` (both bill at the output rate).
+    ``service_tier`` is what the provider says served the call (``flex`` / ``standard``),
+    or None when it says nothing."""
 
     input_tokens: int = 0
     output_tokens: int = 0
     thinking_tokens: int = 0
     cached_tokens: int = 0
+    service_tier: str | None = None
 
 
 def estimate_cost_usd(model: str, usage: Usage) -> float:
@@ -202,7 +218,19 @@ def estimate_cost_usd(model: str, usage: Usage) -> float:
         + usage.cached_tokens * p_cached
         + (usage.output_tokens + usage.thinking_tokens) * p_out
     )
+    if usage.service_tier == FLEX:
+        total *= FLEX_DISCOUNT
     return total / 1_000_000
+
+
+def _service_tier_from_gemini(m: Any) -> str | None:
+    """``usage_metadata.traffic_type`` -> ``flex`` / ``standard``; None when the response has none
+    (the Gemini API with a key does not send it)."""
+    traffic = getattr(m, "traffic_type", None)
+    if traffic is None:
+        return None
+    name = str(getattr(traffic, "value", traffic)).upper()
+    return FLEX if "FLEX" in name else STANDARD
 
 
 def _usage_from_gemini(resp: Any) -> Usage:
@@ -215,6 +243,7 @@ def _usage_from_gemini(resp: Any) -> Usage:
         output_tokens=g("candidates_token_count"),
         thinking_tokens=g("thoughts_token_count"),
         cached_tokens=g("cached_content_token_count"),
+        service_tier=_service_tier_from_gemini(m),
     )
 
 
@@ -267,6 +296,7 @@ def _record_usage(
                     thinking_tokens=usage.thinking_tokens,
                     cached_tokens=usage.cached_tokens,
                     cost_usd=estimate_cost_usd(model, usage),
+                    service_tier=usage.service_tier,
                     duration_ms=duration_ms,
                     job_id=job_id,
                     match_id=match_id,
@@ -592,9 +622,104 @@ def _gemini_config(
     return types.GenerateContentConfig(system_instruction=system_prompt, **kwargs)
 
 
+# ---------------------------------------------------------------------------
+# Flex PayGo (docs/flex-paygo-plan.md): the same model at half price, slower. Asked for per
+# call with two headers; Google's page lists it on the global endpoint only, for these models.
+# ---------------------------------------------------------------------------
+FLEX_MODELS = frozenset({"gemini-3.1-pro-preview", "gemini-3.8-flash", "gemini-3.1-flash-lite"})
+FLEX_HEADERS = {"X-Vertex-AI-LLM-Request-Type": "shared", "X-Vertex-AI-LLM-Shared-Request-Type": "flex"}
+FLEX_TIMEOUT_MS = 10 * 60 * 1000  # a Flex call that takes longer goes standard (Google's cap is 30 min)
+
+# On for the calls made inside ``flex_calls()``. A ContextVar, so it stays on its own thread:
+# the letter worker's setting never reaches the scoring worker.
+_flex_wanted: contextvars.ContextVar[bool] = contextvars.ContextVar("llm_flex_wanted", default=False)
+_flex_skip_logged: set[str] = set()
+_flex_fallbacks = 0  # Flex calls retried on standard since start-up (letter_lab saves it per run)
+
+
+@contextlib.contextmanager
+def flex_calls(enabled: bool = True):
+    """Ask for Flex PayGo on every eligible Gemini call made in this block, on this thread.
+    ``enabled=False`` is a no-op block, so a caller can pass its setting straight in."""
+    token = _flex_wanted.set(bool(enabled))
+    try:
+        yield
+    finally:
+        _flex_wanted.reset(token)
+
+
+def flex_wanted() -> bool:
+    """True inside ``flex_calls()`` (whether or not the next call can use Flex)."""
+    return _flex_wanted.get()
+
+
+def flex_fallbacks() -> int:
+    return _flex_fallbacks
+
+
+def _flex_skip_reason(model: str) -> str | None:
+    """Why this call can't go Flex, or None when it can."""
+    if LLM_PROVIDER != "gemini" or not GEMINI_USE_VERTEX:
+        return "Flex PayGo needs Gemini on Vertex AI"
+    if GOOGLE_CLOUD_LOCATION != "global":
+        return f"Flex PayGo needs the global endpoint (GOOGLE_CLOUD_LOCATION={GOOGLE_CLOUD_LOCATION})"
+    if model not in FLEX_MODELS:
+        return f"{model} is not on client.FLEX_MODELS"
+    return None
+
+
+def _use_flex(model: str) -> bool:
+    """Inside ``flex_calls()`` and eligible. An ineligible call goes standard and says why, once."""
+    if not _flex_wanted.get():
+        return False
+    reason = _flex_skip_reason(model)
+    if reason is not None:
+        if reason not in _flex_skip_logged:
+            _flex_skip_logged.add(reason)
+            logger.warning("Flex asked for but not used: %s; calling standard", reason)
+        return False
+    return True
+
+
+def _flex_config(config: Any):
+    """A copy of ``config`` that asks for Flex, with the Flex timeout."""
+    from google.genai import types
+
+    return config.model_copy(update={"http_options": types.HttpOptions(headers=dict(FLEX_HEADERS),
+                                                                       timeout=FLEX_TIMEOUT_MS)})
+
+
+def _is_timeout(exc: Exception) -> bool:
+    low = str(exc).lower()
+    return "timeout" in type(exc).__name__.lower() or "timed out" in low or "deadline" in low
+
+
+def _flex_unavailable(exc: Exception) -> bool:
+    """A Flex failure worth one standard retry: no capacity (429), a 5xx or dropped
+    connection, or the Flex timeout. Anything else (a bad request) is raised as it is."""
+    return _is_quota_429(exc) or _is_transient_5xx(exc) or _is_timeout(exc)
+
+
 def _generate_gemini(model: str, contents: Any, config: Any):
-    """Single Gemini call with throttle + retry/backoff."""
+    """Single Gemini call with throttle + retry/backoff.
+
+    Inside ``flex_calls()`` an eligible call goes to Flex first, once: no backoff and no Flex
+    retry loop, so a letter never stalls on Flex capacity. If Flex can't serve it
+    (``_flex_unavailable``), the call is made on standard at once, through the usual retries.
+    """
+    global _flex_fallbacks
     client = _get_gemini_client()
+
+    if _use_flex(model):
+        _throttle()
+        try:
+            return client.models.generate_content(model=model, contents=contents, config=_flex_config(config))
+        except Exception as exc:  # noqa: BLE001 — Flex had no capacity / timed out: one standard try below; else re-raised
+            if not _flex_unavailable(exc):
+                raise
+            _flex_fallbacks += 1
+            logger.warning("Flex could not serve a %s call (%s: %s); retrying once on standard",
+                           model, type(exc).__name__, str(exc)[:200])
 
     last_exc: Exception | None = None
     for attempt in range(_MAX_RETRIES + 1):
@@ -771,7 +896,9 @@ def _stub_json(task: str, tier: str, user_content: str, job_id: int | None) -> A
     a string for text ones). Test-only."""
     log_path = os.environ.get("LLM_STUB_LOG")
     if log_path:
-        entry = {"task": task, "tier": tier, "job_id": job_id, "user_content": user_content}
+        # flex: made inside flex_calls() (docs/flex-paygo-plan.md), so a harness can see who asked for it
+        entry = {"task": task, "tier": tier, "job_id": job_id, "user_content": user_content,
+                 "flex": _flex_wanted.get()}
         with _stub_lock, open(log_path, "a", encoding="utf-8") as f:
             f.write(json.dumps(entry) + "\n")
     responses_path = os.environ.get("LLM_STUB_RESPONSES")

@@ -19,16 +19,17 @@ const llmSuggestRefreshBtn = document.getElementById('llm-suggest-refresh');
 const llmSuggestResult = document.getElementById('llm-suggest-result');
 
 // On/off settings: preference key -> its checkbox. A non-bool stored value reads as the
-// default, which is on for all of these but the AI suggestions.
+// default, which is on for all of these but the AI suggestions and Flex letters.
 const prefToggles = {
   resume_advice_enabled: document.getElementById('side-resume'),
   screening_answers_enabled: document.getElementById('side-screening'),
   learning_suggestions_enabled: document.getElementById('side-learning'),
+  letter_flex_enabled: document.getElementById('letter-flex'),
   screening_question_help_enabled: document.getElementById('qa-question-help'),
   availability_checks_enabled: document.getElementById('availability-checks'),
   llm_search_suggestions: document.getElementById('llm-suggest'),
 };
-const TOGGLES_OFF_BY_DEFAULT = new Set(['llm_search_suggestions']);
+const TOGGLES_OFF_BY_DEFAULT = new Set(['llm_search_suggestions', 'letter_flex_enabled']);
 
 // The full cover-letter pipeline (docs/cover-letter-loop-plan.md §6). Stored server-side
 // (profiles.preferences) because the idle loop is what acts on them. Pre-load defaults only.

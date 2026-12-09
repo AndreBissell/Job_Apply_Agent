@@ -35,7 +35,7 @@ from sqlalchemy.orm import Session
 
 from app import availability
 from app.db import SessionLocal
-from app.llm.client import BudgetExceededError, DailyQuotaError
+from app.llm.client import BudgetExceededError, DailyQuotaError, flex_calls
 from app.llm.cover_letter import generate_cover_letter
 from app.llm.letter.engines import run_letter, resume_letter
 from app.llm.letter.outcome import LetterResult
@@ -235,13 +235,18 @@ def run_work(work: Work, profile_id: int, emit: Emit | None = None, *, db: Sessi
 
     Never raises for a failed run or a USD / quota stop: both come back as a ``Landed``
     (the engines already record the run). The idle loop reads ``account_limit`` to pause.
+
+    Background work, so with ``letter_flex_enabled`` on every model call in it asks for Flex
+    PayGo (half price, slower; docs/flex-paygo-plan.md). ``generate_for`` never does: the user
+    is waiting on that one.
     """
     own = db is None
     session = db or SessionLocal()
     try:
-        if work.kind == ONESHOT:
-            return _run_oneshot(session, work.job_id, profile_id, emit, below_bar=work.below_bar)
-        return _run_pipeline(session, work.job_id, profile_id, emit, run_id=work.run_id)
+        with flex_calls(letter_settings(session, profile_id)["flex"]):
+            if work.kind == ONESHOT:
+                return _run_oneshot(session, work.job_id, profile_id, emit, below_bar=work.below_bar)
+            return _run_pipeline(session, work.job_id, profile_id, emit, run_id=work.run_id)
     finally:
         if own:
             session.close()
@@ -253,7 +258,9 @@ def generate_for(
     """The explicit regenerate (the user clicked): a fresh letter now, replacing any run
     still waiting on them. With the master switch on this is the full pipeline whatever
     the score (the "Polish" button of plan §6); off, the one-shot. Without
-    ``bypass_threshold`` the usual score bars apply. None when there is no match to write for."""
+    ``bypass_threshold`` the usual score bars apply. None when there is no match to write for.
+    Always on the standard tier, never Flex: the user clicked and is waiting (docs/flex-paygo-plan.md
+    decision 3)."""
     match = db.scalar(select(Match).where(Match.user_id == profile_id, Match.job_id == job_id))
     if match is None:
         logger.warning("generate_for: no match for job %s / profile %s", job_id, profile_id)
@@ -264,9 +271,10 @@ def generate_for(
         return None
     kind = PIPELINE if (settings["enabled"] and bypass_threshold) else kind_for(settings, score)
     supersede_open_runs(db, match.id)
-    if kind == ONESHOT:
-        return _run_oneshot(db, job_id, profile_id, emit, force=True)
-    return _run_pipeline(db, job_id, profile_id, emit)
+    with flex_calls(False):  # standard even if a caller up the stack asked for Flex
+        if kind == ONESHOT:
+            return _run_oneshot(db, job_id, profile_id, emit, force=True)
+        return _run_pipeline(db, job_id, profile_id, emit)
 
 
 def _run_oneshot(

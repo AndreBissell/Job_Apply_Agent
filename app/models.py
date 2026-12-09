@@ -863,5 +863,8 @@ class LlmUsage(Base):
     job_id: Mapped[int | None] = mapped_column(BIG_INT_FK)
     match_id: Mapped[int | None] = mapped_column(BIG_INT_FK)
     run_id: Mapped[int | None] = mapped_column(BIG_INT_FK)
+    # Which tier the provider says served the call: 'standard' | 'flex' (Flex PayGo, billed at
+    # client.FLEX_DISCOUNT of the price). NULL = said nothing, or a row from before the column: standard.
+    service_tier: Mapped[str | None] = mapped_column(Text)
 
     __table_args__ = (Index("idx_llm_usage_created", "created_at"),)

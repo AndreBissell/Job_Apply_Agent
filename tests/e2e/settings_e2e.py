@@ -18,6 +18,7 @@ Not collected by pytest (needs Chromium and a server). What it does:
    writes the right keys; options at or below the auto score are never offered; a stored
    non-preset score is kept as its own option; the hint and its live estimate), auto-save of the
    numbers (out of range snaps back and saves nothing), each Extras box writes only its key, the
+   Cheaper background letters (Flex) box starts off and saves both ways, the
    (i) notes, the removed controls are gone, values survive a panel reload, and the Overview's
    "How past searches did" table. Never presses ↻ (that calls the model).
 
@@ -288,6 +289,14 @@ def run_toggle_checks(c: Checks, side, prefs) -> None:
     c.check(wait_db(side, lambda: prefs().get("availability_checks_enabled") is False), "Hide closed ads off saves")
     side.check("#availability-checks")
     wait_db(side, lambda: prefs().get("availability_checks_enabled") is True)
+    # Flex letters (docs/flex-paygo-plan.md): off until ticked; it saves both ways, and stays on for the reload
+    c.check(not side.is_checked("#letter-flex"), "Cheaper background letters starts off")
+    side.check("#letter-flex")
+    c.check(wait_db(side, lambda: prefs().get("letter_flex_enabled") is True), "Cheaper background letters on saves")
+    side.uncheck("#letter-flex")
+    c.check(wait_db(side, lambda: prefs().get("letter_flex_enabled") is False), "and off saves false")
+    side.check("#letter-flex")
+    wait_db(side, lambda: prefs().get("letter_flex_enabled") is True)
 
 
 def run_reload_checks(c: Checks, side, prefs, panel: str) -> None:
@@ -306,7 +315,8 @@ def run_reload_checks(c: Checks, side, prefs, panel: str) -> None:
     c.check(side.input_value("#scan-pages") == "12", "pages per scan survives a reload")
     c.check(side.is_checked("#side-resume") and not side.is_checked("#side-screening")
             and not side.is_checked("#side-learning") and side.is_checked("#llm-suggest")
-            and side.is_checked("#availability-checks") and side.is_checked("#qa-question-help"),
+            and side.is_checked("#availability-checks") and side.is_checked("#qa-question-help")
+            and side.is_checked("#letter-flex"),
             "the toggles survive a reload")
 
 

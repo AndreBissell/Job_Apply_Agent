@@ -807,7 +807,10 @@ purge or a deleted match would erase what was already spent and quietly reset th
 total-budget cap. `cost_usd` is an estimate from the price table in `client.py`
 (Gemini list prices); Cloud Billing is the authority. `output_tokens` excludes
 `thinking_tokens`; both bill at the output rate. `input_tokens` includes
-`cached_tokens`.
+`cached_tokens`. `service_tier` is the tier the provider says served the call
+(`standard` or `flex`, from Gemini's `usage_metadata.traffic_type`); a `flex` row is
+costed at `client.FLEX_DISCOUNT` of the list price (Flex PayGo, docs/flex-paygo-plan.md).
+NULL means the response said nothing, or the row predates the column: read it as standard.
 
 ```sql
 CREATE TABLE llm_usage (
@@ -824,7 +827,8 @@ CREATE TABLE llm_usage (
     duration_ms      INTEGER       NOT NULL DEFAULT 0,
     job_id           BIGINT,                            -- label only, no FK
     match_id         BIGINT,                            -- label only, no FK
-    run_id           BIGINT                             -- label only; letter_runs.id once that table exists
+    run_id           BIGINT,                            -- label only; letter_runs.id once that table exists
+    service_tier     TEXT                               -- 'standard' | 'flex'; NULL = standard
 );
 ```
 

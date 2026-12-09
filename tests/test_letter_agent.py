@@ -900,7 +900,7 @@ def test_run_cost_counts_only_its_own_run_when_another_run_writes_the_same_job(l
     ])
     db.commit()
     assert lab._run_cost(5, since, 1) == {"calls": 2, "cost_usd": pytest.approx(0.10), "input_tokens": 150,
-                                          "output_tokens": 20}
+                                          "output_tokens": 20, "flex_calls": 0}  # flex_calls: flex-paygo plan
     # No run row (one-shot engines): everything on the job since the letter started.
     assert lab._run_cost(5, since)["cost_usd"] == pytest.approx(0.18)
 

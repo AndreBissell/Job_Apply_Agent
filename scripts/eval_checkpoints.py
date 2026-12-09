@@ -51,7 +51,7 @@ _GATE_VERSION = re.compile(r"v\d{1,3}")
 _FLOOR_ID = re.compile(r"F\d{1,2}")
 COMPARABLE_KEYS = ("set", "split", "judge", "scorer_sha256", "judgings")
 SETTINGS_KEYS = ("run", "judge_tags", "judge_backends", "commit", "engine", "models", "thinking", "prices_seen",
-                 "given_by_hand", "rejudged")
+                 "given_by_hand", "rejudged", "service_tier")
 REJUDGED_KEYS = ("key", "stale", "by")  # settings.rejudged: a re-judge under today's key replaced a stale letter
 # Settings the owner may type in for a run that did not save them (D13); `given_by_hand` names them.
 HAND_SETTINGS = ("commit", "thinking")
@@ -59,6 +59,13 @@ TOTALS_KEYS = ("letters", "cost_usd", "seconds", "points_mean")
 LETTER_KEYS = ("key", "relevant", "status", "clean", "drafts", "seconds", "cost_usd", "by_task", "words",
                "stock_hits", "points", "points_each", "problems", "missed_row_ids", "checklist")
 TASK_KEYS = ("model", "calls", "in", "cached", "out", "think", "cost_usd", "ms")
+# by_task.<task>.flex (docs/flex-paygo-plan.md): the part of the task's calls Flex PayGo served, only
+# when there was one. Its tokens are already counted in the task's own; cost_at bills them at FLEX_DISCOUNT.
+TASK_FLEX_KEYS = ("calls", "in", "cached", "out", "think")
+# A Flex-served call's share of the list price. Mirrors app/llm/client.FLEX_DISCOUNT (this module imports
+# no app code; tests/test_flex_paygo.py pins the two equal).
+FLEX_DISCOUNT = 0.5
+SERVICE_TIERS = ("standard", "flex")  # settings.service_tier: what the run asked for (run --flex)
 PROBLEM_KEYS = ("n", "low", "high", "lost")
 TIERS = ("strong", "mid", "small")
 # The fingerprint (docs/judge-noise-plan.md step 3): how the letters were scored and what the judge saw.
@@ -178,6 +185,8 @@ def check_allowlist(cp: dict) -> None:
     for f in ("run", "commit", "engine"):
         if f in s:
             _name(s[f], f"settings.{f}", nullable=True)
+    if "service_tier" in s and s["service_tier"] not in SERVICE_TIERS:
+        _fail("settings.service_tier", repr(s["service_tier"]))
     for i, judging in enumerate(s.get("judge_tags", [])):
         if not isinstance(judging, list) or not judging:
             _fail(f"settings.judge_tags[{i}]", "must be a non-empty list")
@@ -255,10 +264,16 @@ def _check_letter(row: dict, fingerprint: bool = False) -> None:
         _number(row[f], f"{where}.{f}", nullable=True)
     for task, t in row["by_task"].items():
         _name(task, f"{where}.by_task")
-        _keys(t, TASK_KEYS, f"{where}.by_task.{task}", exact=True)
+        _keys(t, TASK_KEYS + ("flex",), f"{where}.by_task.{task}")
+        if set(TASK_KEYS) - set(t):
+            _fail(f"{where}.by_task.{task}", f"missing key(s): {sorted(set(TASK_KEYS) - set(t))}")
         _name(t["model"], f"{where}.by_task.{task}.model")
         for f in TASK_KEYS[1:]:
             _number(t[f], f"{where}.by_task.{task}.{f}")
+        if "flex" in t:
+            _keys(t["flex"], TASK_FLEX_KEYS, f"{where}.by_task.{task}.flex", exact=True)
+            for f in TASK_FLEX_KEYS:
+                _number(t["flex"][f], f"{where}.by_task.{task}.flex.{f}")
     if not isinstance(row["points_each"], list):
         _fail(f"{where}.points_each", "must be a list")
     for p in row["points_each"]:
@@ -338,7 +353,7 @@ def _is_current(rec: dict, key: str, current: dict[str, str] | None) -> bool:
 
 
 # What every half of a run split into parallel halves must share: the same code, settings and split.
-HALF_FIELDS = ("engine", "strong_model", "split", "models", "thinking", "commit")
+HALF_FIELDS = ("engine", "strong_model", "split", "models", "thinking", "commit", "service_tier")
 
 
 def join_run_halves(metas: list[dict]) -> dict:
@@ -519,10 +534,16 @@ def _by_task(rows: list[dict]) -> dict[str, dict]:
             raise CheckpointError(f"task {u['task']} used two models in one letter ({t['model']}, {u['model']}); "
                                   "a checkpoint row keeps one model per task")
         t["calls"] += 1
-        for f, src in (("in", "input_tokens"), ("cached", "cached_tokens"), ("out", "output_tokens"),
-                       ("think", "thinking_tokens"), ("ms", "duration_ms")):
+        tokens = (("in", "input_tokens"), ("cached", "cached_tokens"), ("out", "output_tokens"),
+                  ("think", "thinking_tokens"))
+        for f, src in (*tokens, ("ms", "duration_ms")):
             t[f] += int(u.get(src) or 0)
         t["cost_usd"] += float(u.get("cost_usd") or 0)
+        if u.get("service_tier") == "flex":
+            fx = t.setdefault("flex", dict.fromkeys(TASK_FLEX_KEYS, 0))
+            fx["calls"] += 1
+            for f, src in tokens:
+                fx[f] += int(u.get(src) or 0)
     for t in out.values():
         t["cost_usd"] = round(t["cost_usd"], 6)
     return dict(sorted(out.items()))
@@ -673,7 +694,8 @@ def build_letters_checkpoint(existing: list[dict], *, run_meta: dict, judgings: 
             "thinking": {t: thinking[t] for t in TIERS if t in thinking},
             "prices_seen": {m: list(prices[m]) for m in used if m in prices},
             "given_by_hand": [h for h in HAND_SETTINGS if h in given_by_hand],
-        } | ({"rejudged": rejudged} if rejudged else {}),
+        } | ({"rejudged": rejudged} if rejudged else {})
+          | ({"service_tier": run_meta["service_tier"]} if run_meta.get("service_tier") else {}),
         "totals": {"letters": len(letters), "cost_usd": round(sum(x["cost_usd"] for x in letters), 6),
                    "seconds": round(sum(x["seconds"] for x in letters), 1),
                    "points_mean": _mean([x["points"] for x in judged]) if judged else None},
@@ -766,16 +788,34 @@ JUDGE_ONLY, WRITER_JUDGE = "judge-only", "writer+judge"
 _EPS = 1e-9
 
 
+def _tokens_cost(t: dict, price) -> float:
+    p_in, p_out, p_cached = price
+    fresh = max(0, t["in"] - t["cached"])
+    return (fresh * p_in + t["cached"] * p_cached + (t["out"] + t["think"]) * p_out) / 1_000_000
+
+
 def task_cost_at(task: dict, prices: dict) -> float | None:
     """One task's cost at a price table (USD per 1M tokens: input, output, cached input). Input
     tokens include the cached ones; thinking bills as output (client.estimate_cost_usd's rule).
+    The calls Flex PayGo served (``task["flex"]``) bill at FLEX_DISCOUNT of the price.
     None when the table has no price for the model: a cost is never guessed."""
     price = prices.get(task["model"])
     if price is None:
         return None
-    p_in, p_out, p_cached = price
-    fresh = max(0, task["in"] - task["cached"])
-    return (fresh * p_in + task["cached"] * p_cached + (task["out"] + task["think"]) * p_out) / 1_000_000
+    full = _tokens_cost(task, price)
+    if "flex" in task:
+        full -= (1 - FLEX_DISCOUNT) * _tokens_cost(task["flex"], price)
+    return full
+
+
+def flex_share(cp: dict) -> float | None:
+    """The share of a checkpoint's model calls that Flex PayGo served; None when it has no calls."""
+    calls = flex = 0
+    for row in cp["letters"]:
+        for t in row["by_task"].values():
+            calls += t["calls"]
+            flex += t.get("flex", {}).get("calls", 0)
+    return flex / calls if calls else None
 
 
 def cost_at(row: dict, prices: dict) -> float | None:
@@ -985,6 +1025,8 @@ def settings_diff(a: dict, b: dict) -> list[tuple[str, object, object]]:
     for f in ("run", "engine", "commit", "judge_tags", "judge_backends", "given_by_hand"):
         if sa.get(f) != sb.get(f):
             out.append((f, sa.get(f), sb.get(f)))
+    if service_tier(a) != service_tier(b):
+        out.append(("service_tier", service_tier(a), service_tier(b)))
     for f in ("models", "thinking"):
         for tier in TIERS:
             x, y = sa.get(f, {}).get(tier), sb.get(f, {}).get(tier)
@@ -995,6 +1037,11 @@ def settings_diff(a: dict, b: dict) -> list[tuple[str, object, object]]:
         if pa[m] != pb[m]:
             out.append((f"prices_seen.{m}", pa[m], pb[m]))
     return out
+
+
+def service_tier(cp: dict) -> str:
+    """What the run asked for. A checkpoint without the field predates Flex PayGo: standard."""
+    return cp["settings"].get("service_tier") or "standard"
 
 
 def price_changes(cps: list[dict], prices: dict) -> list[tuple[str, str, list, list | None]]:
@@ -1367,9 +1414,15 @@ def _decision_lines(cmp: dict) -> list[str]:
     return lines
 
 
-def _setting_cells(cp: dict) -> dict[str, str]:
+def _flex_involved(cp: dict) -> bool:
+    """The run asked for a service tier (made after Flex PayGo existed), or Flex served some call."""
+    return "service_tier" in cp["settings"] or bool(flex_share(cp))
+
+
+def _setting_cells(cp: dict, with_tier: bool = False) -> dict[str, str]:
     """Every setting as the report prints it: unknown when the run did not save it and nobody typed
-    it in (D13), "(typed in)" when the owner did."""
+    it in (D13), "(typed in)" when the owner did. ``with_tier`` adds the service tier row (only when
+    either side involves Flex, so older reports stay as they were)."""
     s = cp["settings"]
     hand = s.get("given_by_hand", [])
 
@@ -1386,6 +1439,10 @@ def _setting_cells(cp: dict) -> dict[str, str]:
         out[f"model, {tier}"] = show(s.get("models", {}).get(tier))
     for tier in TIERS:
         out[f"thinking, {tier}"] = show(s.get("thinking", {}).get(tier), "thinking")
+    if with_tier:
+        share = flex_share(cp)
+        out["service tier"] = (f"`{service_tier(cp)}`"
+                               + ("" if share is None else f" ({share:.0%} of calls served by Flex)"))
     for m, p in sorted(s.get("prices_seen", {}).items()):
         out[f"price `{m}`"] = f"${p[0]:.2f} / ${p[1]:.2f} / ${p[2]:.3f}"
     return out
@@ -1404,7 +1461,8 @@ def _what_changed(cmp: dict) -> list[str]:
         sa, sb = (_esc(c["settings"].get("commit") or UNKNOWN) for c in (a, b))
         return lines + ["", "| Setting | A | B | Differs |", "|---|---|---|---|",
                         f"| commit | {sa} | {sb} | {'yes' if sa != sb else ''} |"]
-    ca, cb = _setting_cells(a), _setting_cells(b)
+    with_tier = _flex_involved(a) or _flex_involved(b)
+    ca, cb = _setting_cells(a, with_tier), _setting_cells(b, with_tier)
     lines += ["", "Settings (prices are $ per 1M tokens: input / output / cached input; *unknown* = the run "
               "did not save it and it was not typed in):", "",
               "| Setting | A | B | Differs |", "|---|---|---|---|"]

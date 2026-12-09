@@ -159,12 +159,12 @@ merge (the setting off costs nothing), with a note.
 
 ## Done when
 
-- [ ] Baseline pytest count recorded (step 0).
-- [ ] Steps 1–3 built; the **entire** pytest suite passes; new tests cover each step; no
+- [x] Baseline pytest count recorded (step 0).
+- [x] Steps 1–3 built; the **entire** pytest suite passes; new tests cover each step; no
       existing test weakened (none deleted, skipped, xfailed or loosened; every changed test
       listed here with its reason).
-- [ ] `python scripts/js_globals.py --check` passes (new sidebar code).
-- [ ] Smoke test shows `ON_DEMAND_FLEX` on all three tiers (or the plan is revised).
+- [x] `python scripts/js_globals.py --check` passes (new sidebar code).
+- [x] Smoke test shows `ON_DEMAND_FLEX` on all three tiers (or the plan is revised).
 - [ ] Arm run written, panels packed; spend within $4.
 - [ ] Owner has judged; checkpoint c24 recorded with its verdict; compare and history written.
 - [ ] Billing check done (owner).
@@ -188,3 +188,74 @@ merge (the setting off costs nothing), with a note.
   take an hour or two, not 24 hours. Billing, though, shows up about a day later (step 7).
 - Unverified, to settle in step 4: which error Flex returns when it has no capacity (the
   fallback treats 429, 5xx and a timeout alike), and whether trial credits cover Flex.
+
+### 2026-12-09 — steps 0–3 built
+
+- **Step 0:** baseline `python -m pytest` = **2456 passed** (main at 5b55705).
+- **Step 1 (client.py):** `flex_calls(enabled=True)` is a context manager over a `ContextVar`;
+  `flex_wanted()` reads it. Inside it `_generate_gemini` sends `FLEX_HEADERS` (both headers) and
+  `FLEX_TIMEOUT_MS` (10 min) on a *copy* of the call's config (`http_options`; the SDK merges the
+  headers with the client's, checked in google-genai 2.8.0), only when `_flex_skip_reason` is None:
+  Gemini on Vertex, `global`, model in `FLEX_MODELS`. Otherwise it goes standard and logs the
+  reason once per reason. The service tier rides on `Usage.service_tier` (from `traffic_type`:
+  anything with FLEX = `flex`, any other value = `standard`, none = NULL), so `_record_usage` and
+  `estimate_cost_usd` (× `FLEX_DISCOUNT` for `flex`) needed no new plumbing.
+- **Fallback detail (decision 5 made concrete):** the Flex attempt is made once; on a 429 (even one
+  with a long retry delay: Flex capacity is not the standard quota, so it never raises
+  `DailyQuotaError`), a 5xx / dropped connection, or a timeout, the call goes straight to the usual
+  standard path, which keeps its own 429/5xx backoff. A 400 on Flex is raised, not retried (it means
+  a configuration error the smoke test should show). `client.flex_fallbacks()` counts fallbacks since
+  start-up; `letter_lab run --flex` saves the per-letter count as `flex_fallbacks`.
+- **Migration** `a5c2e8f1d407`: `llm_usage.service_tier` TEXT NULL; schema doc updated.
+- **Step 2:** `letter_flex_enabled` (default false) in `DEFAULTS`, `PreferencesUpdate` and
+  `letter_settings()["flex"]` (only a stored `true` turns it on). `run_work` wraps its work in
+  `flex_calls(settings["flex"])`, so the idle loop's letters, resumed runs and the Overview's band
+  letters follow the setting; `generate_for` wraps its work in `flex_calls(False)`, so a click is
+  standard even if a caller asked for Flex. ⚙ Settings: "Cheaper background letters (half price,
+  slower)" under Cover letters, with an (i) note; off by default (`TOGGLES_OFF_BY_DEFAULT`).
+- **Step 3:** `run --flex`; run.json `service_tier` (`flex` / `standard`; a resume that changes it
+  records `standard+flex`), and per letter `flex_calls` (rows Flex served) and `flex_fallbacks`.
+  Checkpoints: `settings.service_tier` (allowlisted, `standard` / `flex`), `by_task.<task>.flex`
+  (calls and tokens of the Flex-served calls, only when there were some), `cost_today` bills that
+  part at `eval_checkpoints.FLEX_DISCOUNT` (a mirror of the client's, pinned equal by a test: the
+  module imports no app code). Run halves must agree on `service_tier`. `compare` lists a
+  `service_tier` change and shows a "service tier" row with the Flex-served share, only when either
+  side involves Flex, so the older reports stay byte for byte the same. `cost-report` gains a
+  "Served by Flex" column and line. `check_llm.py --flex` is the step 4 smoke test.
+- **Tests:** new tests/test_flex_paygo.py (51 tests: headers, eligibility, the fallback on 429 / 5xx /
+  timeout, no fallback on 400, cost and logged rows, the thread boundary, the setting and its API
+  round-trip, background vs clicked for pipeline and one-shot, the checkpoint fields, the cost
+  discount, halves, `_usage_rows` on an old eval.db, and `run --flex` through the CLI on the stub).
+  tests/e2e/settings_e2e.py extended (the toggle starts off, saves both ways, survives a reload):
+  50/50. `js_globals.py --check` OK.
+- **Changed tests** (none deleted, skipped or loosened; each now also checks the new field):
+  - tests/test_eval_checkpoints.py `test_allowlist_is_pinned`: `SETTINGS_KEYS` gains `service_tier`,
+    and `TASK_FLEX_KEYS` is pinned. The test's own rule: a field is added on purpose, with it.
+  - tests/test_letter_agent.py `test_run_cost_counts_only_its_own_run...`: `_run_cost`'s exact dict
+    gains `flex_calls: 0`.
+  - tests/test_letter_phase8_api.py `TestLetterSettings.test_defaults`: the exact dict gains
+    `flex: False`.
+  - tests/fixtures/openapi.json regenerated (the documented way): +11 lines, the new
+    `letter_flex_enabled` body field only. The route table is unchanged.
+- The stub provider's log entries gain `"flex"` (whether the call was inside `flex_calls()`), which
+  the production and `run --flex` tests read.
+- Full suite after steps 1–3: **2507 passed** (2456 + 51 new).
+
+### 2026-12-09 — step 4: smoke test
+
+- `check_llm.py --flex` (logged to the test DB, app.db): **all three tiers served by Flex**
+  (`traffic_type` ON_DEMAND_FLEX), no fallback, each row costed at half:
+
+  | Tier | Model | Served by | Seconds | Logged |
+  |---|---|---|---|---|
+  | small | gemini-3.1-flash-lite | flex | 41.5 | $0.000113 |
+  | mid | gemini-3.8-flash | flex | 148.5 | $0.000179 |
+  | strong | gemini-3.1-pro-preview | flex | 231.2 | $0.001190 |
+
+- The headers are accepted and the models serve on Flex. The latency is the warning: a one-line
+  prompt took 0.7 to 4 minutes, so the wait looks like queueing per call, not generation time. A
+  letter makes about 9 calls in a row, so rule (d) (≤ 600 s a letter) may well fail. One sample is
+  not a measurement; the dev run (step 5) measures it.
+- A first attempt failed before its row was written: app.db had not been migrated to
+  `a5c2e8f1d407` (CLAUDE.md: scripts need `alembic upgrade head` first). That one small-tier call
+  (a fraction of a cent) is not in llm_usage. Migrated, then re-run as above.

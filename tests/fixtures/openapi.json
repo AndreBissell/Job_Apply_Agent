@@ -567,6 +567,17 @@
       ],
       "title": "Letter Engine"
      },
+     "letter_flex_enabled": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Letter Flex Enabled"
+     },
      "letter_loop_enabled": {
       "anyOf": [
        {
