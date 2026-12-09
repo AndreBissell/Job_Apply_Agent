@@ -914,19 +914,6 @@ def _section(md, head, nxt=None):
     return md[start:md.index(nxt, start) if nxt else None]
 
 
-def _mermaid_blocks(md):
-    blocks, cur = [], None
-    for line in md.splitlines():
-        if line == "```mermaid":
-            cur = []
-        elif line == "```" and cur is not None:
-            blocks.append(cur)
-            cur = None
-        elif cur is not None:
-            cur.append(line)
-    return blocks
-
-
 def test_history_has_every_section_and_the_kept_chain_skips_aa_and_dropped():
     md = ec.render_history(HIST, PRICES)
     at = [md.index(s) for s in H_SECTIONS]
@@ -939,18 +926,27 @@ def test_history_has_every_section_and_the_kept_chain_skips_aa_and_dropped():
     assert "| c4 | 2026-11-25 | baseline | none | — | c2 | -1.00, beyond noise (T 0.41)† |" in dropped
 
 
-def test_history_mermaid_charts_are_well_formed():
-    blocks = _mermaid_blocks(ec.render_history(HIST, PRICES))
-    assert len(blocks) == 3
-    for b in blocks:
-        assert b[0] == "xychart-beta" and b[1].strip().startswith('title "')
-        xs = b[2].strip().removeprefix("x-axis [").removesuffix("]").split(", ")
-        ys = b[4].strip().removeprefix("line [").removesuffix("]").split(", ")
-        assert xs == ['"c0"', '"c2"'] and len(ys) == len(xs)
-        assert all(float(y) >= 0 for y in ys)
-        assert b[3].strip().startswith("y-axis ")
-    assert blocks[0][3].strip() == 'y-axis "Points (0-10)" 0 --> 10' and blocks[0][4].strip() == "line [7.5, 8]"
-    assert ec.mermaid_chart("Points", "P", [("c0", None)]) == ["*Points: no values yet.*"]
+def test_history_trend_charts_are_well_formed_svgs():
+    import xml.etree.ElementTree as ET
+    md = ec.render_history(HIST, PRICES)
+    trends = _section(md, "## 2. Trends", "## 3.")
+    charts = ec.history_charts(HIST, PRICES)
+    assert list(charts) == ["history-points.svg", "history-cost.svg", "history-seconds.svg"]
+    for name in charts:
+        assert f"]({name})" in trends                                  # linked from history.md
+    ns = "{http://www.w3.org/2000/svg}"
+    for name, svg in charts.items():
+        root = ET.fromstring(svg)                                      # parses as XML
+        texts = [t.text for t in root.iter(ns + "text")]
+        assert "c0" in texts and "c2" in texts                         # the kept chain on the x axis
+        assert len(list(root.iter(ns + "circle"))) == 2                # one dot per checkpoint
+        line = next(root.iter(ns + "polyline"))
+        assert float(line.get("stroke-width")) >= 4                    # thick enough to see
+    points = ET.fromstring(charts["history-points.svg"])
+    labels = [t.text for t in points.iter(ns + "text")]
+    assert "7.50" in labels and "8.00" in labels                       # each exact value beside its dot
+    assert "Points (0-10)" in labels and "10" in labels                # y label, fixed 0-10 axis
+    assert ec.svg_chart("points", "Points", "P", [("c0", None)]) is None
 
 
 def test_history_measure_tables_and_noise_references():
@@ -1621,12 +1617,14 @@ def test_a_fingerprinted_aa_may_differ_in_judgings_but_not_in_answer_key():
 
 
 def test_reports_without_a_fingerprint_are_byte_for_byte_what_they_were():
-    """The compare and history reports of the older checkpoints, as rendered by the code before step 3."""
+    """The compare and history reports of the older checkpoints, as rendered by the code before step 3.
+    History re-pinned 2026-12-09: its Trends section became SVG chart links (was Mermaid); every other
+    byte checked unchanged against the old code."""
     import hashlib
     md = _report([A, AA, B], A, B)
     assert hashlib.sha256(md.encode()).hexdigest() == "9656464a6e571fd9a196f2c44ddc68bec2b25bbef86dac29ec6f95f6d68210fe"
     hist = ec.render_history([A, AA, B], PRICES)
-    assert hashlib.sha256(hist.encode()).hexdigest() == "ee577867f306ea9a4266771e5dc67fcd7f302cab97b5ec346df1f17fff805904"
+    assert hashlib.sha256(hist.encode()).hexdigest() == "6aa0a504aff2e825ff3ff4a30f6ea390514da4fa4159e75b297c86a1777b092a"
 
 
 def test_the_commands_take_the_estimator_and_the_allow_flags(v2, capsys):
