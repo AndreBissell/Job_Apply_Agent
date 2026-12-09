@@ -1,0 +1,190 @@
+# Flex PayGo for background letters — plan
+
+Branch `flex-paygo` (from main at bff0cd5, 2026-12-09). Experiment E2 of
+docs/agent-optimisation-plan.md (§9.2), widened to a judged dev run at the owner's request.
+
+## Goal
+
+Let background cover letters run on Gemini's Flex PayGo tier: the same models and prompts at
+half price, but slower. Make it a user setting in ⚙ Settings, so the user can choose cheap
+letters or letters as fast as today. Then measure it on the dev split: cost, time, how often
+Flex actually serves the call, and (judged by the owner with judge v1) that quality holds.
+
+Why now: the Gemini trial ends 2026-12-30 and Flash prices double on 2027-01-01. After that,
+every letter is paid for. Flex is the largest single cost lever in the plan (about -50%), and
+it changes no prompt.
+
+## Context (checked against the code, 2026-12-09)
+
+**Where the money and time go now** (workflow, c22 runs `dev-wf-a/-b` plus the 2026-12-09
+cost check `dev-wfc-a/-b`, 34 letters, `letter_lab.py cost-report`): $0.144 and 162 s a letter.
+
+| Step | Tier, model | $ / letter | s / letter |
+|---|---|---|---|
+| generate_letter | strong, 3.1 Pro preview | 0.069 | 45 |
+| revise_letter (0.53 a letter) | strong | 0.036 | 25 |
+| check_claims (1.5 calls) | mid, 3.8 Flash | 0.026 | 56 |
+| match_profile | mid | 0.012 | 32 |
+| check_requirements | small, 3.1 Flash-Lite | 0.002 | 4 |
+
+**Flex PayGo, from Google's page** (docs.cloud.google.com/vertex-ai/generative-ai/docs/flex-paygo,
+"last updated 2026-12-09", read through a summary, not verbatim):
+- 50% off Standard PayGo. Preview (pre-GA terms).
+- Supported on the `global` endpoint only, for these models among others: gemini-3.1-pro-preview,
+  gemini-3.8-flash, gemini-3.1-flash-lite (all three of the app's tiers). Gemini 4 models are
+  **not** supported on Vertex (a forum report says the call returns 400).
+- Flex only: send two headers, `X-Vertex-AI-LLM-Request-Type: shared` and
+  `X-Vertex-AI-LLM-Shared-Request-Type: flex`. Sending only the second uses Provisioned
+  Throughput first (the app has none).
+- "Longer expected latency than Standard PayGo". The maximum request timeout is 30 minutes.
+  The page does not say which error comes back when Flex capacity runs out.
+- The response's `usage_metadata.traffic_type` says which tier served the call:
+  `ON_DEMAND_FLEX` for Flex, `ON_DEMAND` for standard.
+- The page says nothing about whether trial credits cover Flex.
+
+**The installed SDK** (`google-genai` 2.8.0, checked): `GenerateContentConfig.http_options`
+takes per-call `headers` and `timeout` (ms), and `usage_metadata.traffic_type` exists with
+`ON_DEMAND_FLEX`. So Flex can be switched on per call, with no second client.
+
+**The code today:**
+- All Gemini calls go through `_generate_gemini` in app/llm/client.py. It uses one cached
+  `genai.Client` on `GOOGLE_CLOUD_LOCATION` (default `global`), with no request timeout. It
+  retries 429s and transient 5xx (3 retries, backoff up to 70 s; over 300 s is
+  `DailyQuotaError`).
+- `_record_usage` writes one `llm_usage` row a call. `cost_usd` comes from
+  `estimate_cost_usd(model, usage)` at `PRICES`. Nothing records which tier served a call.
+- Letters start in two places in app/llm/letter/production.py:
+  - `run_work` is background work from the idle loop (pipeline, resume, one-shot).
+  - `generate_for` runs when the user clicks Rewrite or Write a letter (worker.py:138).
+  Both run on `worker._bg_executor`, one letter at a time.
+- Letter preferences live in app/preferences.py (`letter_settings`). ⚙ Settings toggles are in
+  extension/sidebar_personalise.js (for example `availability_checks_enabled`) and are saved
+  through `PreferencesUpdate` in app/api/profile.py.
+- Eval runs: `letter_lab.py run` saves `_run_settings()` (models, thinking, commit) in run.json.
+  A checkpoint has `cost_usd` (the logged `cost_usd`) and `cost_today` (recomputed from tokens at
+  today's `PRICES`, in scripts/eval_checkpoints.py `cost_at`). `cost_today` knows nothing about
+  a discount.
+
+## Decisions (mine, made autonomously; the owner can change any of them)
+
+1. **What uses Flex:** every Gemini call made inside a **background** letter. That covers
+   analyze_job, match_profile, generate, revise, the checks, side outputs and one-shot letters.
+   Scoring (quick screen, extract, match) stays on standard: it is cheap (small tier), and new
+   jobs should be scored fast.
+2. **The setting:** a new preference `letter_flex_enabled` (bool), shown in ⚙ Settings as
+   "Cheaper background letters (half price, slower)". It defaults to **off** until the
+   experiment's verdict. Turning it on by default is decided after the result (OPEN, step 8).
+3. **Clicked letters are always standard.** Rewrite and Write a letter (`generate_for`) never
+   use Flex, because the user is waiting. Background letters follow the setting.
+4. **How it is switched on:** a context in client.py (`with client.flex_calls():`, held in a
+   `contextvars.ContextVar`, so it stays on its own thread). `production.run_work` enters it
+   when the setting is on. Tool code does not change. Inside the context, `_generate_gemini`
+   adds the two Flex headers and a timeout to the call's `http_options`. It does so only when
+   the provider is Gemini on Vertex, the location is `global`, and the model is on a Flex list
+   in client.py (the three tier models above). Otherwise the call goes standard and logs why,
+   once.
+5. **When Flex can't serve:** a Flex call gets a 10-minute timeout. On a 429, a 5xx or a
+   timeout, it is **retried once on standard** at once, with no backoff and no Flex retry
+   loop, so a letter never stalls on Flex capacity. Every fallback is logged as a WARNING and
+   recorded (decision 6). How often it happens is one of the experiment's results.
+6. **Honest cost:** a new nullable column `llm_usage.service_tier` (`standard` / `flex`), set
+   from the response's `traffic_type` (what Google says served the call, not what was asked).
+   A Flex-served call is costed at `PRICES × FLEX_DISCOUNT` (0.5, one constant in client.py).
+   The budget guard reads `cost_usd`, so it is right automatically. This needs an Alembic
+   migration and a line in docs/database-schema.md. No FK, and old rows stay NULL (= standard).
+7. **Eval harness:** `letter_lab.py run --flex` runs a whole eval run inside `flex_calls()`.
+   run.json saves `service_tier` with the other settings, and checkpoints and `compare` show
+   it. `cost_today` and `cost-report` apply the discount per usage row from `service_tier`.
+   `cost-report` also gains a "served by Flex" share.
+
+## Constraints
+
+- No prompt, model, thinking level or step order changes. Flex must be the only difference
+  from c22.
+- The default stays standard (setting off) until the owner decides, so main behaves exactly
+  as today after the merge.
+- Real-server caution: run_api.py reloads on every edit, so the code stays importable
+  throughout. The new preference defaults off, so a running real server spends nothing new.
+- No paid call in pytest (stub provider and fake clients only).
+- Judge v1 frozen; test split closed; no checkpoint ids clash (main's checkpoints.jsonl ends at
+  c23, so this is **c24**).
+- Seek policy untouched (no extension network change; the toggle is one more preference).
+- Spend: the owner's go-ahead (2026-12-09) covers the smoke test (cents) and one dev-split run
+  (about $1.25 if Flex bills as stated, $2.50 if not). Cap for this task: **$4** of Gemini.
+
+## Steps
+
+0. **Baseline:** full `python -m pytest`, record the count.
+1. **client.py and migration** (free): `flex_calls()`, `FLEX_MODELS`, `FLEX_DISCOUNT`, headers
+   and timeout per call, the one standard fallback, `traffic_type` → `service_tier`, the cost
+   factor. Alembic migration for `llm_usage.service_tier`; schema doc. Tests with a fake genai
+   client: headers sent only inside the context and only for listed models on `global`; the
+   fallback on 429, 5xx and timeout; the cost halves only when the response says
+   `ON_DEMAND_FLEX`; the context does not leak across threads.
+2. **Setting and production** (free): `letter_flex_enabled` in preferences, `letter_settings`
+   and `PreferencesUpdate`; `run_work` enters `flex_calls()` when it is on, `generate_for`
+   never does; the ⚙ Settings toggle. Tests: the preference round-trip and validation; flex on
+   for background, off for clicked (stub provider, record the context); the sidebar toggle
+   saves (the existing Settings e2e, extended).
+3. **Eval harness** (free): `run --flex`, `service_tier` in run.json and checkpoint settings,
+   the discount in `cost_today` and `cost-report`, the Flex share. Tests.
+4. **Smoke test** (paid, cents): `scripts/check_llm.py --flex`, one call per tier on Flex,
+   printing `traffic_type`, seconds and the logged cost. It confirms the headers are accepted,
+   all three models serve on Flex, and the row is costed at half.
+5. **Arm run** (paid, about $1.25): `letter_lab.py run --set v2 --split dev --engine workflow
+   --flex`, in two halves like c22 (`dev-flex-a` 9 ads, `dev-flex-b` 8 ads), two at a time.
+   Then pack the Opus panels `flex-a-1` / `flex-b-1` for the owner.
+6. **Owner judges** with judge v1 (Claude usage, whenever convenient). Then: `checkpoint
+   --experiment E2 --gate v1 --verdict ... --rule ...` (c24, parent c22), `compare c22 c24`,
+   `history`.
+7. **Billing check** (owner, about a day after step 5, because Cloud Billing lags): the
+   project's billing report shows the Flex SKUs at about half the standard rate, and says
+   whether trial credits paid for them.
+8. **Decide the default** (owner, OPEN): keep the setting off by default, or turn it on for
+   background letters before the trial ends. Then a pull request `flex-paygo` → main.
+
+**Rule, written before any result** (against c22, with no same-day control, as for c23: Flex
+changes the price, not the letter):
+- (a) cost per letter (logged, Flex-aware) **≤ $0.086**, which is 60% of c22's $0.144 and
+  allows some fallbacks;
+- (b) **≥ 80%** of the run's Gemini calls served by Flex (`service_tier`);
+- (c) all 17 letters return a draft, and no run fails because of Flex;
+- (d) seconds per letter **≤ 600** (c22: 163). Background letters can wait, but not forever;
+- (e) gate v1 shows no WARN on points (lines 2, 3) or untrue. Same model and prompt, so this
+  should hold; a WARN would mean something else changed.
+
+Passes when all five hold. **Kept** means the code merges with the setting. Whether it is on by
+default is step 8. If (a) or (b) fails because Flex is often unavailable, the code can still
+merge (the setting off costs nothing), with a note.
+
+## Done when
+
+- [ ] Baseline pytest count recorded (step 0).
+- [ ] Steps 1–3 built; the **entire** pytest suite passes; new tests cover each step; no
+      existing test weakened (none deleted, skipped, xfailed or loosened; every changed test
+      listed here with its reason).
+- [ ] `python scripts/js_globals.py --check` passes (new sidebar code).
+- [ ] Smoke test shows `ON_DEMAND_FLEX` on all three tiers (or the plan is revised).
+- [ ] Arm run written, panels packed; spend within $4.
+- [ ] Owner has judged; checkpoint c24 recorded with its verdict; compare and history written.
+- [ ] Billing check done (owner).
+- [ ] Default decided; PROGRESS.md entry; CLAUDE.md Now updated; PR open.
+
+## Open manual checks (the owner drives them, at the end)
+
+- [ ] ⚙ Settings shows the new toggle; flipping it persists after a reload.
+- [ ] With the toggle on in the test environment, a background letter's `llm_usage` rows show
+      `service_tier = flex`; a Rewrite click shows `standard`.
+- [ ] Cloud Billing: the Flex SKUs and their rate (step 7).
+
+## Decision log
+
+### 2026-12-09 — plan
+
+- Owner: explore Flex PayGo for after the trial, as an optional user setting so letters can
+  still be made instantly; implement it on a branch, run it, and judge the run when it is back.
+  The owner reads this plan before any code is written.
+- Flex is not batch: each call answers in the same request, just more slowly. The run should
+  take an hour or two, not 24 hours. Billing, though, shows up about a day later (step 7).
+- Unverified, to settle in step 4: which error Flex returns when it has no capacity (the
+  fallback treats 429, 5xx and a timeout alike), and whether trial credits cover Flex.
