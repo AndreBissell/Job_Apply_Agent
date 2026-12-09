@@ -139,3 +139,37 @@ letter and seconds per letter are both lower, and the gate v1 scorecard has no W
 - After both branches merge, main runs the workflow with step 2b, a pair no checkpoint has
   measured together. Both changes are small and touch different parts (the engine's step
   order vs which rows are must-cover), so the next experiment's same-day control covers it.
+
+### 2026-12-09 — step 2b tried on the workflow: checkpoint c23, fails, not kept
+
+- Both c21 (step 2b on the agent) and c22 (the workflow) passed against c20, so the owner tried
+  them together before main: the years rows (`299a824`, `252097b` from `revision-optimisation-2`)
+  cherry-picked here as `dc7444a`, `8c8ae3d` (code and tests only). Both engines share the same
+  tools and `guardrails`, so no engine code changed.
+- To save Claude usage, no same-day judged control (owner): the arm was compared with c22, and the
+  rule was written first: revisions and cost per letter not higher than c22, and no WARN on
+  points or untrue. The arm (`dev-wfy-a/-b`) was judged in 10 panels as its letters finished
+  (`v2-pack --only`), not in two halves at the end. A checkpoint joins any number of panels and
+  refuses a gap or a letter judged twice.
+- `compare-c22-c23.md`:
+
+  | | c22 workflow | c23 workflow + years | Change |
+  |---|---|---|---|
+  | Points | 7.63 | 7.86 | +0.23, within noise; 11 ads up, 5 down |
+  | $ / letter | 0.144 | 0.170 | +$0.026, within noise |
+  | Seconds / letter | 163 | 219 | +56, beyond noise |
+  | Revisions | 8 | 11 | +3 |
+  | Untrue, points lost / letter | 0.44 | 0.32 | -0.12; serious: 1 vs 0 |
+
+- The points gain sits on the ads with a years row (7 ads +0.47, others +0.06), most of it on
+  the two years-only ads (+1.80, +2.23, each with fewer untrue claims). The one serious untrue
+  claim is a stretch on a non-years row (writer variation).
+- Was the cost the day? A same-day cost check, the workflow alone (`63801ce`, `dev-wfc-a/-b`,
+  written, not judged, about $2.50): **$0.143, 163 s, 27 drafts**, the same as c22. So the
+  rise is the change. Per letter, against that check: match_profile +$0.004 and +20 s (choosing
+  the roles that count and splitting off the skill), generate +$0.005, revise +$0.012 (one more
+  revision, more thinking), check_claims +$0.006 and +21 s (an unchanged step: partly chance).
+- **Fails its rule, not kept** (owner). The years commits are reverted here, so this branch's
+  code is c22's again and **c22 is the baseline** main gets. The years rows stay on
+  `revision-optimisation-2`; a cheaper years-only version is in
+  future_work/years-only-rows-cheaper.md.
