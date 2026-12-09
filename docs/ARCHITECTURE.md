@@ -213,7 +213,7 @@ Job_Apply_Agent/
 There are really two layers of automation; do not confuse them.
 
 1. **The idle loop** (`app/api/idle_loop.py::_processing_idle_loop`): a plain `while True` that wakes every ~20 seconds and does the next piece of AI work. Order: retention cleanup, then cover letters, then quick-screen, then extract+match. This is a **job queue**, not an AI agent.
-2. **The cover-letter agent** (`app/llm/letter/agent.py::run_agent`): the actual "agent". An AI model is asked repeatedly "which tool next?" until the letter is finished. Its fixed-order twin is `app/llm/letter/workflow.py::run_workflow`. `app/llm/letter/engines.py` picks which one; `letter_engine` in preferences defaults to `agent`. The idle loop reaches it via `app/llm/letter/production.py::next_work` / `run_work`.
+2. **The cover-letter agent** (`app/llm/letter/agent.py::run_agent`): the actual "agent". An AI model is asked repeatedly "which tool next?" until the letter is finished. Its fixed-order twin is `app/llm/letter/workflow.py::run_workflow`. `app/llm/letter/engines.py` picks which one; `letter_engine` in preferences defaults to `workflow` (since 2026-12-08, decision D-A; the agent stays selectable). The idle loop reaches it via `app/llm/letter/production.py::next_work` / `run_work`.
 
 ### Tools (what the agent can call)
 Plain Python functions in `app/llm/letter/tools/`, registered in `app/llm/letter/registry.py`:

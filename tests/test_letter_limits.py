@@ -401,7 +401,7 @@ def test_a_partial_update_keeps_the_other_limits(client, db):
     body = res.json()
     assert body["letter_max_drafts"] == 2 and body["letter_max_tool_calls"] == 25
     assert body["llm_run_budget_usd"] == 1.25
-    res = client.put("/profile/1/preferences", json={"letter_engine": "workflow"})
+    res = client.put("/profile/1/preferences", json={"letter_engine": "agent"})
     body = res.json()
     assert (body["letter_max_drafts"], body["letter_max_tool_calls"], body["llm_run_budget_usd"]) == (2, 25, 1.25)
 
@@ -807,7 +807,7 @@ def test_run_letter_limits_default_to_none(db, monkeypatch, engine_name, module)
 def test_run_letter_forwards_side_outputs_alongside_the_limits(db, monkeypatch):
     rec = _Recorder()
     monkeypatch.setattr(agent, "run_agent", rec)
-    engines.run_letter(db, 5, 1, side_outputs=("answer_screening",), limits=_RUN_LIMITS)
+    engines.run_letter(db, 5, 1, engine="agent", side_outputs=("answer_screening",), limits=_RUN_LIMITS)
     ((_, kwargs),) = rec.calls
     assert kwargs["side_outputs_enabled"] == ("answer_screening",) and kwargs["limits"] == _RUN_LIMITS
 

@@ -151,6 +151,41 @@ def test_thinking_level_env_override_and_bad_value(monkeypatch):
     assert client._thinking_level("small") == "low"
 
 
+def test_a_per_call_thinking_level_beats_the_tier_and_the_env(monkeypatch):
+    # One call (e.g. a replay trying a tier at another level) can set its own level while
+    # every other call on the tier keeps the tier's (docs/revision-optimisation-plan.md, replay A).
+    monkeypatch.setenv("GEMINI_THINKING_MID", "high")
+    assert client._thinking_level("mid") == "high"
+    assert client._thinking_level("mid", "low") == "low"
+    cfg = client._gemini_config("sys", "gemini-3.8-flash", "mid", None, "low")
+    assert cfg.thinking_config.thinking_level.value == "LOW"
+    with pytest.raises(ValueError, match="unknown thinking level"):
+        client._thinking_level("mid", "bogus")
+
+
+def test_complete_json_passes_thinking_to_this_call_only(monkeypatch):
+    seen = []
+
+    class Resp:
+        text = '{"ok": true}'
+
+    monkeypatch.setattr(client, "LLM_PROVIDER", "gemini")
+    monkeypatch.setattr(client, "_logged_call", lambda **kw: kw["call"]())
+    monkeypatch.setattr(client, "_generate_gemini",
+                        lambda model, contents, config: seen.append(config.thinking_config) or Resp())
+    monkeypatch.setattr(client, "model_for", lambda tier: "gemini-3.8-flash")
+    monkeypatch.delenv("GEMINI_THINKING_MID", raising=False)
+    assert client.complete_json("s", "u", dict, tier="mid", thinking="low") == {"ok": True}
+    assert client.complete_json("s", "u", dict, tier="mid") == {"ok": True}
+    assert [c.thinking_level.value for c in seen] == ["LOW", "MEDIUM"]
+
+
+def test_complete_json_refuses_an_unknown_thinking_level_before_any_call(monkeypatch):
+    monkeypatch.setattr(client, "_generate_gemini", lambda *a, **k: pytest.fail("no call expected"))
+    with pytest.raises(ValueError):
+        client.complete_json("s", "u", dict, tier="mid", thinking="lots")
+
+
 # ---------------------------------------------------------------------------
 # Cost + usage extraction
 # ---------------------------------------------------------------------------

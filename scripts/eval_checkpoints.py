@@ -78,7 +78,7 @@ GRADER_FIELDS = ("panel_shape", "packet_sha", "key_sha", "key_current", "points_
 # The form every short string value must have. None of them allows a space, so a sentence (a title,
 # a quote, a judge's note) can't pass as an ad key, a status or a model name.
 _NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:+-]{0,79}")
-_ROW = re.compile(r"R\d{1,3}")
+_ROW = re.compile(r"R\d{1,3}[a-z]?")  # the answer key has a lettered row (R1b), as eval_noise allows
 _CHECK_ID = re.compile(r"D\d{1,2}[a-z]?")
 _CHECK_VALUES = ("Y", "N", "mixed")
 _CREATED = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d")
@@ -280,8 +280,12 @@ def _check_letter(row: dict, fingerprint: bool = False) -> None:
 # ---------------------------------------------------------------------------
 # Building a checkpoint (plan §1, §3.1, §3.5)
 # ---------------------------------------------------------------------------
-def _row_num(row_id: str) -> int:
-    return int(row_id[1:]) if _ROW.fullmatch(row_id) else 10**6
+def _row_num(row_id: str) -> tuple[int, str]:
+    """Sort key: R2 < R10, and R1 < R1b < R2."""
+    if not _ROW.fullmatch(row_id):
+        return (10**6, row_id)
+    digits = row_id[1:].rstrip("abcdefghijklmnopqrstuvwxyz")
+    return (int(digits), row_id[1 + len(digits):])
 
 
 def resolve_parent(existing: list[dict], kind: str, parent: str | None, aa_of: str | None) -> str | None:
@@ -1721,6 +1725,15 @@ def render_history(cps: list[dict], prices: dict, set_name: str = "v2") -> str:
     def f_cell(c: dict) -> str:
         return f" {floors_cell(c, cps)} |" if gated else ""
 
+    # The Engine column appears once the letters checkpoints use more than one engine (the workflow
+    # became the default at D-A, docs/workflow-default-plan.md); until then the report is unchanged.
+    live = [c for c in cps if c["kind"] == "letters" and c["id"] not in gone]
+    mixed = len({c["settings"].get("engine") for c in live}) > 1
+    e_head, e_rule = (" Engine |", "---|") if mixed else ("", "")
+
+    def e_cell(c: dict) -> str:
+        return f" {_esc(c['settings'].get('engine') or '') or DASH} |" if mixed else ""
+
     lines = [f"# Experiment history (eval set {set_name})", "",
              f"Written by `letter_lab.py history --set {set_name}` from `evals/results/{set_name}/checkpoints.jsonl`. "
              "Don't edit it by hand: run the command again. $ are at today's prices (`client.PRICES`); "
@@ -1733,12 +1746,13 @@ def render_history(cps: list[dict], prices: dict, set_name: str = "v2") -> str:
     if not chain:
         lines.append("No kept letters checkpoint yet.")
     else:
-        lines += ["| Checkpoint | Date | Experiment | Note | Judge | Letters | " +
+        lines += ["| Checkpoint | Date | Experiment |" + e_head + " Note | Judge | Letters | " +
                   " | ".join(HISTORY_NAMES[m] for m in HISTORY_MEASURES) + " |" + f_head,
-                  "|---|---|---|---|---|---|" + "---|" * len(HISTORY_MEASURES) + f_rule]
+                  "|---|---|---|" + e_rule + "---|---|---|" + "---|" * len(HISTORY_MEASURES) + f_rule]
         for c in chain:
             s = sums[c["id"]]
-            lines.append(f"| {c['id']} | {c['created'][:10]} | {_esc(c['experiment'])} | {_esc(c['note']) or DASH} | "
+            lines.append(f"| {c['id']} | {c['created'][:10]} | {_esc(c['experiment'])} |{e_cell(c)} "
+                         f"{_esc(c['note']) or DASH} | "
                          f"{_judge_cell(c)} | {s['letters']} | " +
                          " | ".join(fmt(m, s[m]) for m in HISTORY_MEASURES) + " |" + f_cell(c))
         if gated:
@@ -1763,6 +1777,10 @@ def render_history(cps: list[dict], prices: dict, set_name: str = "v2") -> str:
     lines += ["", "## 2. Trends", "",
               "The kept chain as three line charts (GitHub draws them; VS Code's preview shows the code unless a "
               "Mermaid extension is installed). The table above has the same numbers.", ""]
+    switches = [f"{c['id']} ({_esc(p['settings'].get('engine') or DASH)} → {_esc(c['settings'].get('engine') or DASH)})"
+                for p, c in zip(chain, chain[1:]) if p["settings"].get("engine") != c["settings"].get("engine")]
+    if switches:
+        lines += ["Engine changes along the chain: " + ", ".join(switches) + ".", ""]
     for m, title, y, top in (("points", "Points per letter", "Points (0-10)", 10),
                              ("cost_today", "Cost per letter at today's prices", "USD", None),
                              ("seconds", "Seconds per letter", "Seconds", None)):
@@ -1776,9 +1794,9 @@ def render_history(cps: list[dict], prices: dict, set_name: str = "v2") -> str:
     if not dropped:
         lines.append("None yet.")
     else:
-        lines += ["| Checkpoint | Date | Experiment | Verdict | Note | Parent | " +
+        lines += ["| Checkpoint | Date | Experiment |" + e_head + " Verdict | Note | Parent | " +
                   " | ".join(HISTORY_NAMES[m] for m in HISTORY_MEASURES) + " |" + f_head,
-                  "|---|---|---|---|---|---|" + "---|" * len(HISTORY_MEASURES) + f_rule]
+                  "|---|---|---|" + e_rule + "---|---|---|" + "---|" * len(HISTORY_MEASURES) + f_rule]
         noises = []
         for c in dropped:
             cells = []
@@ -1786,7 +1804,7 @@ def render_history(cps: list[dict], prices: dict, set_name: str = "v2") -> str:
                 text, nz = _diff_cell(cps, by_id.get(c["parent"]), c, m, prices)
                 cells.append(text)
                 noises += [nz] if nz else []
-            lines.append(f"| {c['id']} | {c['created'][:10]} | {_esc(c['experiment'])} | {c['verdict']} | "
+            lines.append(f"| {c['id']} | {c['created'][:10]} | {_esc(c['experiment'])} |{e_cell(c)} {c['verdict']} | "
                          f"{_esc(c['note']) or DASH} | {c['parent'] or DASH} | " + " | ".join(cells) + " |" +
                          f_cell(c))
         lines += footnotes(noises)

@@ -143,9 +143,17 @@ def model_for(tier: str, provider: str | None = None) -> str:
     raise LLMError(f"Unknown LLM_PROVIDER={provider!r}")
 
 
-def _thinking_level(tier: str) -> str:
+THINKING_LEVELS = ("minimal", "low", "medium", "high")
+
+
+def _thinking_level(tier: str, override: str | None = None) -> str:
+    """The tier's level (GEMINI_THINKING_<TIER> or the default), unless the caller names one."""
+    if override is not None:
+        if override not in THINKING_LEVELS:
+            raise ValueError(f"unknown thinking level {override!r}; use one of {THINKING_LEVELS}")
+        return override
     level = os.environ.get(f"GEMINI_THINKING_{tier.upper()}", _THINKING_DEFAULTS[tier]).lower()
-    return level if level in ("minimal", "low", "medium", "high") else _THINKING_DEFAULTS[tier]
+    return level if level in THINKING_LEVELS else _THINKING_DEFAULTS[tier]
 
 
 # ---------------------------------------------------------------------------
@@ -562,21 +570,22 @@ def _get_gemini_client():
 
 
 def _gemini_config(
-    system_prompt: str, model: str, tier: str, temperature: float | None, **extra: Any
+    system_prompt: str, model: str, tier: str, temperature: float | None,
+    thinking: str | None = None, **extra: Any,
 ):
     """Build the request config for ``model``.
 
     Gemini 3 guidance is to leave temperature at its default of 1.0 (lowering it
     can cause looping on complex tasks), so it is dropped there and the thinking
-    level — set per tier — is the quality/cost dial instead. Older models keep
-    the caller's temperature and have no thinking level.
+    level — set per tier, or per call with ``thinking`` — is the quality/cost dial
+    instead. Older models keep the caller's temperature and have no thinking level.
     """
     from google.genai import types
 
     kwargs: dict[str, Any] = dict(extra)
     if model.startswith("gemini-3"):
         kwargs["thinking_config"] = types.ThinkingConfig(
-            thinking_level=types.ThinkingLevel(_thinking_level(tier).upper())
+            thinking_level=types.ThinkingLevel(_thinking_level(tier, thinking).upper())
         )
     elif temperature is not None:
         kwargs["temperature"] = temperature
@@ -679,6 +688,7 @@ def complete_json(
     job_id: int | None = None,
     match_id: int | None = None,
     run_id: int | None = None,
+    thinking: str | None = None,
 ) -> dict[str, Any]:
     """Structured extraction — returns parsed JSON conforming to ``schema``.
 
@@ -689,7 +699,11 @@ def complete_json(
     the result with ``schema.model_validate()`` regardless of provider.
 
     ``task`` / ``job_id`` / ``match_id`` / ``run_id`` only label the ``llm_usage`` row.
+    ``thinking`` (minimal | low | medium | high) overrides the tier's Gemini 3 thinking
+    level for this call only; other providers and older models ignore it.
     """
+    if thinking is not None:
+        _thinking_level(tier, thinking)  # an unknown level fails before any call
     if LLM_PROVIDER == "stub":
         return _stub_json(task, tier, user_content, job_id)
     model = model_for(tier)
@@ -697,7 +711,7 @@ def complete_json(
 
     if LLM_PROVIDER == "gemini":
         config = _gemini_config(
-            system_prompt, model, tier, temperature,
+            system_prompt, model, tier, temperature, thinking,
             response_mime_type="application/json", response_schema=schema,
         )
         resp = _logged_call(

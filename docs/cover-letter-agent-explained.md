@@ -566,8 +566,9 @@ disagreeing with itself.
 - **Agent** (`agent.py`): the same tools, same gates, same ending, but a mid-tier model picks the next
   step each turn.
 
-`letter_engine` defaults to **agent** (your decision, 2026-10-03: you wanted the agent experience for your
-next job). The workflow remains a working fallback. The shared entry point is `engines.run_letter` /
+`letter_engine` defaults to **workflow** since 2026-12-08 (decision D-A, docs/workflow-default-plan.md). It
+was the agent from 2026-10-03 (you wanted the agent experience), until the measurements showed the agent
+taking the workflow's path on 46 of 47 letters. The agent stays selectable. The shared entry point is `engines.run_letter` /
 `resume_letter`.
 
 **What the head-to-head found.** On 15 ads the agent took the **identical tool path as the workflow on 15
@@ -653,8 +654,8 @@ tested with `letter_lab.py run` + `cost-report` + `loop-report` + the grading pa
    ~24 s and the other two are a few seconds, so the saving is only a few seconds per round, and the single
    worker / single DB session design means it needs care. Low value for the complexity.
 8. **Drop the orchestrator.** It adds ~47 s and $0.013 and, on 15 of 15 ads, chose the same path as the
-   script. You decided to keep the agent as the default, and that's a fair product call; the number is
-   here so you can see the price of agency.
+   script. You kept the agent as the default at first, a fair product call; on 2026-12-08 the workflow
+   became the default (decision D-A), so this saving is now taken.
 9. **`check_claims` thinking.** It's 12% of cost and 35 s, with ~1,700 thinking tokens per call. It runs on
    mid because small missed real overclaims. A middle path is lowering mid's thinking for this task only,
    tested with `letter_lab.py plant` (the planted-claim test) before trusting it.

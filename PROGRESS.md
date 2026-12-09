@@ -5,6 +5,16 @@ one block per milestone.
 
 ---
 
+## 2026-12-09 — D-A adopted: the workflow is the default letter engine (c22 baseline) — DONE
+
+- Branch `workflow-base`, from main, merged by pull request. Plan `docs/workflow-default-plan.md`. Carries the fixes from `revision-optimisation-2`: the checker's row-id parsing ("R3 (PARTIAL)" -> R3), a letter's cost from its own run, lettered row ids (R1b), the per-call thinking override, eval.db's $35 daily cap.
+- `DEFAULT_LETTER_ENGINE` and `engines.DEFAULT_ENGINE` are `workflow`; the agent stays selectable. `history` shows an Engine column once the chain holds two engines.
+- **c22** (workflow) vs the same-day control **c20** (agent): points 7.63 vs 7.71 (within noise); $0.144 vs $0.196 and 163 vs 300 s a letter (beyond noise). Passes, kept; the new baseline. Checkpoint records c9–c21 copied from the experiment branches.
+- **c23** (workflow + the years rows, steps 2 + 2b): points +0.23 (within noise) but +$0.026 and +56 s a letter, revisions 8 -> 11; a same-day cost check of the workflow alone matched c22, so the rise is the change. Fails its rule, not kept; reverted here. A cheaper years-only version: future_work/years-only-rows-cheaper.md.
+- Judging can now follow the writing: c23 was judged in 10 panels as its letters finished (`v2-pack --only`).
+
+---
+
 ## 2026-12-07 — E4 adopted: strong-tier thinking default `medium` — DONE
 
 - Branch `writer-thinking`, merged to main. `_THINKING_DEFAULTS["strong"]` high -> medium (app/llm/client.py), so production writes at c7's settings without a .env override; covers the writer, reviser and one-shot letter (all `strong`). New test pins the defaults.

@@ -59,6 +59,15 @@ Empty when it is not addressed."""
 
 
 _WORD_RE = re.compile(r"[a-z0-9]+")
+_ID_RE = re.compile(r"R\d{1,3}[a-z]?")
+
+
+def _row_id(raw: str) -> str:
+    """The row id the model meant. It sometimes copies the prompt's marker with it
+    ("R3 (PARTIAL)"), which made an addressed partial row count as missing, on every
+    draft of a letter, until the draft limit (revision-optimisation-2 plan, step 2)."""
+    m = _ID_RE.search(raw or "")
+    return m.group(0) if m else (raw or "").strip()
 
 
 def _words(text: str) -> list[str]:
@@ -102,7 +111,7 @@ def check_requirements(state: LetterState, ctx: ToolContext, tier: str = REQUIRE
     )
     report = CoverageReport.model_validate(data)
     found = {
-        c.id.strip(): c for c in report.items
+        _row_id(c.id): c for c in report.items
         if c.addressed and quote_in_letter(c.quote, draft.text)
     }
 
@@ -116,6 +125,6 @@ def check_requirements(state: LetterState, ctx: ToolContext, tier: str = REQUIRE
         "uncovered": [r.id for r in uncovered],
         "optional_covered": [r.id for r in optional if r.id in found],
         "unverified_quotes": [
-            c.id for c in report.items if c.addressed and not quote_in_letter(c.quote, draft.text)
+            _row_id(c.id) for c in report.items if c.addressed and not quote_in_letter(c.quote, draft.text)
         ],
     }

@@ -1,7 +1,7 @@
 """One entry point for the cover-letter engines (plan §6, §5.5).
 
-``letter_engine`` picks the agent (the default, decided 2026-10-03) or the fixed
-workflow; both share every tool and guardrail. Production runs use the
+``letter_engine`` picks the fixed workflow (the default since 2026-12-08, decision D-A,
+docs/workflow-default-plan.md) or the agent; both share every tool and guardrail. Production runs use the
 ``ask_user_gaps`` policy, so a run with an unanswered must-have gap pauses as
 ``waiting_user``; once the user has answered (answers.py) it is ``answered`` and
 ``resume_letter`` continues it with the engine that started it. The evals call the
@@ -24,7 +24,7 @@ from app.llm.letter.outcome import GapPolicy, LetterResult
 from app.models import LetterRun
 
 ENGINES = (agent.ENGINE, workflow.ENGINE)
-DEFAULT_ENGINE = agent.ENGINE
+DEFAULT_ENGINE = workflow.ENGINE
 
 
 def run_letter(

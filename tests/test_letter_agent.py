@@ -881,6 +881,30 @@ def lab():
     return mod
 
 
+def test_run_cost_counts_only_its_own_run_when_another_run_writes_the_same_job(lab, db, monkeypatch):
+    # A same-day control and its arm, run in parallel on the same ads, each counted the
+    # other's calls on the job (c14/c15: +$0.04 and +$0.07 a letter).
+    import datetime as dt
+
+    import app.db as app_db
+    monkeypatch.setattr(app_db, "SessionLocal", sessionmaker(bind=db.get_bind()))
+    since = dt.datetime(2026, 12, 7, 12, 0)
+    later = since + dt.timedelta(minutes=5)
+    db.add_all([
+        LlmUsage(task="generate_letter", tier="strong", model="m", cost_usd=Decimal("0.07"), job_id=5, run_id=1,
+                 input_tokens=100, output_tokens=10, thinking_tokens=5, created_at=later),
+        LlmUsage(task="check_claims", tier="mid", model="m", cost_usd=Decimal("0.03"), job_id=5, run_id=1,
+                 input_tokens=50, output_tokens=4, thinking_tokens=1, created_at=later),
+        LlmUsage(task="generate_letter", tier="strong", model="m", cost_usd=Decimal("0.08"), job_id=5, run_id=2,
+                 input_tokens=100, output_tokens=10, thinking_tokens=5, created_at=later),
+    ])
+    db.commit()
+    assert lab._run_cost(5, since, 1) == {"calls": 2, "cost_usd": pytest.approx(0.10), "input_tokens": 150,
+                                          "output_tokens": 20}
+    # No run row (one-shot engines): everything on the job since the letter started.
+    assert lab._run_cost(5, since)["cost_usd"] == pytest.approx(0.18)
+
+
 def test_workflow_path_for_one_draft(lab):
     assert lab._workflow_path(1, False) == ["analyze_job", "match_profile", "generate_letter", *CHECK_CALLS]
 

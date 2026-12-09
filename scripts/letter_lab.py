@@ -95,11 +95,12 @@ sys.path.insert(0, str(ROOT))
 SET_MAX = 15
 SET_MIN_SCORE = 50  # below this, nobody would write a letter — not a useful eval case
 PROFILE_ID = 1  # one profile per DB (CLAUDE.md "TWO ENVIRONMENTS")
-# Daily spend cap for eval.db only (user decision 2026-10-03): a full engine run
+# Daily spend cap for eval.db only (user decision 2026-10-03; raised 20 -> 35 by the owner
+# 2026-12-07, when two arm runs a day plus same-day controls outgrew it): a full engine run
 # over the set costs ~$3-4, which the app's $5 default would cut off mid-run.
 # Re-applied on every command because `prepare` rebuilds eval.db from real.db,
 # whose profile carries the app default. real.db's own cap is unchanged.
-EVAL_DAILY_BUDGET_USD = 20.0
+EVAL_DAILY_BUDGET_USD = 35.0
 # Printed (once per command) when today's eval spend passes this: a heads-up
 # well before the hard cap above stops the run.
 EVAL_DAILY_WARN_USD = 10.0
@@ -738,13 +739,24 @@ def _merge_run_settings(meta: dict, old: dict) -> None:
             meta[f] = {t: both(old[f].get(t), meta[f].get(t)) for t in dict.fromkeys([*old[f], *meta[f]])}
 
 
-def _run_cost(job_id: int, since: datetime.datetime) -> dict:
-    """Tokens and cost of the letter-writing calls for one job in this run."""
+def _run_cost(job_id: int, since: datetime.datetime, letter_run_id: int | None = None) -> dict:
+    """Tokens and cost of the letter-writing calls for one job in this run.
+
+    A letter with a ``letter_runs`` row (agent, workflow) counts that run's own usage rows.
+    Engines without one fall back to every call on the job since the letter started, which
+    also counts another run writing the same job at the same time: two eval runs on the same
+    ads in parallel (a same-day control and its arm) inflated each other's cost that way.
+    """
     from sqlalchemy import func, select
 
     from app.db import SessionLocal
     from app.models import LlmUsage
 
+    if letter_run_id is not None:
+        which = (LlmUsage.run_id == letter_run_id,)
+    else:
+        which = (LlmUsage.job_id == job_id, LlmUsage.created_at >= since, LlmUsage.task != "extract",
+                 LlmUsage.task != "match")
     with SessionLocal() as db:
         row = db.execute(
             select(
@@ -752,8 +764,7 @@ def _run_cost(job_id: int, since: datetime.datetime) -> dict:
                 func.coalesce(func.sum(LlmUsage.cost_usd), 0),
                 func.coalesce(func.sum(LlmUsage.input_tokens), 0),
                 func.coalesce(func.sum(LlmUsage.output_tokens + LlmUsage.thinking_tokens), 0),
-            ).where(LlmUsage.job_id == job_id, LlmUsage.created_at >= since, LlmUsage.task != "extract",
-                    LlmUsage.task != "match")
+            ).where(*which)
         ).one()
     return {"calls": row[0], "cost_usd": float(row[1]), "input_tokens": int(row[2]), "output_tokens": int(row[3])}
 
@@ -866,7 +877,7 @@ def cmd_run(args) -> int:
         checks = auto_checks(text)
         results.append({
             "key": key, "title": title, "company": company, "score": score,
-            "seconds": seconds, **_run_cost(job_id, since), "auto": checks, **extra,
+            "seconds": seconds, **_run_cost(job_id, since, extra.get("letter_run_id")), "auto": checks, **extra,
         })
         save()
         fails = [k for k in AUTO_ITEMS if not checks[k]]

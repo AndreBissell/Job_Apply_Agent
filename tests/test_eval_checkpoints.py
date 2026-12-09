@@ -165,6 +165,21 @@ def test_privacy_guard_refuses_unknown_keys_and_text_values(mutate):
         ec.check_allowlist(cp)
 
 
+def test_privacy_guard_accepts_a_lettered_answer_key_row():
+    # The v2 answer key has one lettered row (R1b); eval_noise already allows the form.
+    cp = _build()
+    cp["letters"][0]["missed_row_ids"] = ["R1", "R1b", "R10"]
+    ec.check_allowlist(cp)
+    for bad in ("R1bb", "R1B", "Rb", "R1-b"):
+        cp["letters"][0]["missed_row_ids"] = [bad]
+        with pytest.raises(ec.CheckpointError, match="privacy guard"):
+            ec.check_allowlist(cp)
+
+
+def test_row_ids_sort_by_number_then_letter():
+    assert sorted(["R10", "R1b", "R2", "R1"], key=ec._row_num) == ["R1", "R1b", "R2", "R10"]
+
+
 def test_append_refuses_a_checkpoint_the_guard_refuses(tmp_path):
     cp = _build()
     cp["letters"][0]["company"] = "Acme"
@@ -957,6 +972,26 @@ def test_history_skips_a_replaced_checkpoint_and_the_list_marks_it():
     chain = _section(ec.render_history(cps, PRICES), "## 1. Kept chain", "Change from the parent")
     assert "| c5 |" in chain and "| c2 |" not in chain
     assert "| c2 (replaced by c5) |" in ec.render_list(cps, PRICES)
+
+
+def test_history_shows_the_engine_only_once_two_are_used():
+    md = ec.render_history(HIST, PRICES)
+    assert "Engine" not in md  # one engine so far: the report reads as it always did
+    wf = _cp("c5", _letters([9, 8, 8, 8]), run="r5", parent="c2", engine="workflow")
+    wf_drop = _cp("c6", _letters([7, 7, 8, 6]), run="r6", parent="c5", kept=False, engine="workflow")
+    md = ec.render_history(HIST + [wf, wf_drop], PRICES)
+    chain = _section(md, "## 1. Kept chain", "Change from the parent")
+    assert "| Checkpoint | Date | Experiment | Engine | Note | Judge | Letters |" in chain
+    assert "| c0 | 2026-11-25 | baseline | agent | — |" in chain
+    assert "| c5 | 2026-11-25 | baseline | workflow | — |" in chain
+    assert "Engine changes along the chain: c5 (agent → workflow)." in _section(md, "## 2. Trends", "## 3.")
+    dropped = _section(md, "## 3. Not kept", "## 4.")
+    assert "| Checkpoint | Date | Experiment | Engine | Verdict | Note | Parent |" in dropped
+    assert "| c4 | 2026-11-25 | baseline | agent | none |" in dropped
+    assert "| c6 | 2026-11-25 | baseline | workflow | none |" in dropped
+    for table in (chain, dropped):  # every row has as many cells as the header
+        rows = [ln for ln in table.splitlines() if ln.startswith("|")]
+        assert len({ln.count("|") for ln in rows}) == 1
 
 
 def test_history_says_when_a_change_is_not_comparable():
