@@ -13,6 +13,7 @@ Every kept checkpoint, oldest first: what is in use now is the last row.
 | c7 | 2026-12-02 | E4 | agent | arm 4: writer thinking medium + forward-looking readiness links; code in 4488136 | `v1` (claude-cli) | 17 | 7.22 | $0.1564 | 205 | 1.35 | 0.41 | all met (gate v1, pooled with c8) |
 | c21 | 2026-12-09 | E7 | agent | Step 2b + checker id fix vs c20, same writer day. Revisions 0.76 vs 0.82, cost -$0.011, points +0.02: all within noise. Kept despite the line-10 WARN (the cost gain is not beyond noise): requirement failures fell 5 -> 2 as meant, at no cost in points or untrue (owner: keep if it passes). | `v1` (claude-cli) | 17 | 7.74 | $0.1853 | 280 | 1.12 | 0.24 | all met (gate v1) |
 | c22 | 2026-12-09 | D-A | workflow | Workflow engine instead of the agent, written the same day as the control c20 (agent on the same letter code). Points -0.09 (within noise), cost -$0.052 and -137 s (beyond noise). Kept below floor F10 (16 letters with no personal reason, limit 15; the control had 14, within noise): a personal reason is the writer's, not the engine's. Parent c7 by name: c21 (step 2b) is not in this branch's code. | `v1` (claude-cli) | 17 | 7.63 | $0.1440 | 163 | 1.00 | 0.44 | **below F10** (gate v1) |
+| c24 | 2026-12-10 | E2 | workflow | Flex PayGo for every call in a background letter, same model, prompt and code as c22. Written 2026-12-09 (15 letters) and 2026-12-10 (2, half A resumed after 3e7ed22, whose only change reaching a letter is the 30-min Flex timeout; joined with --mixed-commits). 103 of 103 calls served by Flex, 0 fallbacks. Cost $0.0835 vs $0.144 (-42%; each call exactly half, the rest is the letters' different paths), time 546 s vs 163 s (3.3x). Points -0.30 vs c22 (CHECK, not WARN; no same-day control, within writer noise); -0.01 vs anchor c6. Kept below F1: one letter (seek-95100426) offers an internship as meeting a 2+ years row, graded high by A and low by B (mean 0.5): a writer slip of the years kind (c23's target), not Flex, which changes no prompt. Below F13: one letter at 342 words (limit 340), writer variation. Kept = the code merges with the setting off; the default is step 8. | `v1` (claude-cli) | 17 | 7.33 | $0.0835 | 546 | 1.35 | 0.09 | **below F1, F13** (gate v1) |
 
 *Floors*: the quality gate's floors the checkpoint is below, as `checkpoint --gate` recorded them (docs/quality-gate-plan.md; warnings only, never a refusal). A dash: not gated.
 
@@ -25,6 +26,7 @@ Change from the parent:
 | c7 | c6 | -0.12, within noise (T 0.54) | -$0.1017, beyond noise (T $0.0473) | -282, beyond noise (T 53) | +0.56, beyond noise (T 0.42) | +0.02, within noise (T 0.19) |
 | c21 | c7 | +0.52, within noise (T 0.56) | +$0.0289, within noise (T $0.0473) | +76, beyond noise (T 53) | -0.24, within noise (T 0.43) | -0.18, within noise (T 0.21) |
 | c22 | c7 | +0.41, within noise (T 0.56) | -$0.0124, within noise (T $0.0473) | -42, within noise (T 53) | -0.35, within noise (T 0.43) | +0.03, within noise (T 0.21) |
+| c24 | c22 | -0.30, within noise (T 0.56) | -$0.0606, beyond noise (T $0.0473) | +383, beyond noise (T 53) | +0.35, within noise (T 0.43) | -0.35, beyond noise (T 0.21) |
 
 Change from c0, the first kept checkpoint:
 
@@ -35,12 +37,15 @@ Change from c0, the first kept checkpoint:
 | c7 | c0 | not comparable (c0 has no fingerprint) | not comparable (c0 has no fingerprint) | not comparable (c0 has no fingerprint) | not comparable (c0 has no fingerprint) | not comparable (c0 has no fingerprint) |
 | c21 | c0 | not comparable (c0 has no fingerprint) | not comparable (c0 has no fingerprint) | not comparable (c0 has no fingerprint) | not comparable (c0 has no fingerprint) | not comparable (c0 has no fingerprint) |
 | c22 | c0 | not comparable (c0 has no fingerprint) | not comparable (c0 has no fingerprint) | not comparable (c0 has no fingerprint) | not comparable (c0 has no fingerprint) | not comparable (c0 has no fingerprint) |
+| c24 | c0 | not comparable (c0 has no fingerprint) | not comparable (c0 has no fingerprint) | not comparable (c0 has no fingerprint) | not comparable (c0 has no fingerprint) | not comparable (c0 has no fingerprint) |
 
 ## 2. Trends
 
 The kept chain as three line charts, each value written beside its dot (SVG files beside this report, written with it). The table above has the same numbers.
 
 Engine changes along the chain: c22 (agent → workflow).
+
+Flex PayGo used: c24 (marked on the charts). Flex PayGo serves the same model and prompt at 50% of the price, more slowly, so the drop in cost and the rise in seconds there come from the service tier, not the letter. It is a setting (`letter_flex_enabled`) for background letters; clicked letters always run standard.
 
 ![Points per letter](history-points.svg)
 

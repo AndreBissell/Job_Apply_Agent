@@ -730,10 +730,10 @@ def _merge_run_settings(meta: dict, old: dict) -> None:
             return None  # one part unknown: the whole is unknown
         return now if was == now else f"{was}+{now}"
 
-    for f in ("commit", "models", "thinking"):
+    for f in ("commit", "models", "thinking", "service_tier"):
         if f not in old:
             meta.pop(f, None)
-        elif f == "commit":
+        elif f in ("commit", "service_tier"):
             meta[f] = both(old[f], meta[f])
         else:
             meta[f] = {t: both(old[f].get(t), meta[f].get(t)) for t in dict.fromkeys([*old[f], *meta[f]])}
@@ -747,7 +747,7 @@ def _run_cost(job_id: int, since: datetime.datetime, letter_run_id: int | None =
     also counts another run writing the same job at the same time: two eval runs on the same
     ads in parallel (a same-day control and its arm) inflated each other's cost that way.
     """
-    from sqlalchemy import func, select
+    from sqlalchemy import case, func, select
 
     from app.db import SessionLocal
     from app.models import LlmUsage
@@ -764,9 +764,11 @@ def _run_cost(job_id: int, since: datetime.datetime, letter_run_id: int | None =
                 func.coalesce(func.sum(LlmUsage.cost_usd), 0),
                 func.coalesce(func.sum(LlmUsage.input_tokens), 0),
                 func.coalesce(func.sum(LlmUsage.output_tokens + LlmUsage.thinking_tokens), 0),
+                func.coalesce(func.sum(case((LlmUsage.service_tier == "flex", 1), else_=0)), 0),
             ).where(*which)
         ).one()
-    return {"calls": row[0], "cost_usd": float(row[1]), "input_tokens": int(row[2]), "output_tokens": int(row[3])}
+    return {"calls": row[0], "cost_usd": float(row[1]), "input_tokens": int(row[2]), "output_tokens": int(row[3]),
+            "flex_calls": int(row[4])}  # served by Flex PayGo (llm_usage.service_tier), docs/flex-paygo-plan.md
 
 
 def cmd_run(args) -> int:
@@ -799,13 +801,16 @@ def cmd_run(args) -> int:
     run_dir = RUNS_DIR / run_id
     (run_dir / "letters").mkdir(parents=True, exist_ok=True)
     engine = ENGINES[args.engine]
-    print(f"Run {run_id}: engine={args.engine}, model={client.model_for('strong')}, {len(keys)} jobs")
+    service_tier = "flex" if args.flex else "standard"
+    print(f"Run {run_id}: engine={args.engine}, model={client.model_for('strong')}, {service_tier}, {len(keys)} jobs")
 
     meta = {
         "run_id": run_id, "engine": args.engine, "strong_model": client.model_for("strong"),
         "side_outputs": list(SIDE_OUTPUTS), "split": args.split,
         "created_at": datetime.datetime.now().isoformat(timespec="seconds"),
         **_run_settings(),  # models / thinking / commit (D13): additive, nothing else here changes
+        # what the run asked for (--flex, docs/flex-paygo-plan.md); what served each call is llm_usage.service_tier
+        "service_tier": service_tier,
         "results": [],
     }
     meta_path = run_dir / "run.json"
@@ -842,8 +847,10 @@ def cmd_run(args) -> int:
 
         since = datetime.datetime.now(datetime.timezone.utc)
         start = time.monotonic()
+        fallbacks_before = client.flex_fallbacks()
         try:
-            text = engine(job_id)
+            with client.flex_calls(args.flex):  # every model call of this letter asks for Flex PayGo
+                text = engine(job_id)
         except (DailyQuotaError, BudgetExceededError) as exc:
             print(f"Stopped: {exc}")
             break
@@ -875,9 +882,12 @@ def cmd_run(args) -> int:
         text = text or ""
         (run_dir / "letters" / f"{key}.txt").write_text(text, encoding="utf-8")
         checks = auto_checks(text)
+        # Flex calls retried on standard (client._generate_gemini) during this letter
+        fallbacks = {"flex_fallbacks": client.flex_fallbacks() - fallbacks_before} if args.flex else {}
         results.append({
             "key": key, "title": title, "company": company, "score": score,
             "seconds": seconds, **_run_cost(job_id, since, extra.get("letter_run_id")), "auto": checks, **extra,
+            **fallbacks,
         })
         save()
         fails = [k for k in AUTO_ITEMS if not checks[k]]
@@ -1474,8 +1484,8 @@ _STEP_TASK = {"analyze_job": "analyze_job", "match_profile": "match_profile", "g
 
 
 def _cost_rows(run_dir: Path) -> tuple[list[dict], dict]:
-    """Per llm_usage task: calls, tokens, cost and seconds, summed over the run's letters."""
-    from sqlalchemy import func, select
+    """Per llm_usage task: calls, tokens, cost, seconds and Flex-served calls, summed over the run's letters."""
+    from sqlalchemy import case, func, select
 
     from app.db import SessionLocal
     from app.models import LetterRunStep, LlmUsage
@@ -1487,7 +1497,8 @@ def _cost_rows(run_dir: Path) -> tuple[list[dict], dict]:
         usage = db.execute(
             select(LlmUsage.task, LlmUsage.tier, LlmUsage.model, func.count(),
                    func.sum(LlmUsage.input_tokens), func.sum(LlmUsage.output_tokens),
-                   func.sum(LlmUsage.thinking_tokens), func.sum(LlmUsage.cost_usd), func.sum(LlmUsage.duration_ms))
+                   func.sum(LlmUsage.thinking_tokens), func.sum(LlmUsage.cost_usd), func.sum(LlmUsage.duration_ms),
+                   func.sum(case((LlmUsage.service_tier == "flex", 1), else_=0)))
             .where(LlmUsage.run_id.in_(run_ids)).group_by(LlmUsage.task, LlmUsage.tier, LlmUsage.model)
         ).all()
         steps = db.execute(
@@ -1496,8 +1507,8 @@ def _cost_rows(run_dir: Path) -> tuple[list[dict], dict]:
             .group_by(LetterRunStep.tool)
         ).all()
     rows = [{"task": t, "tier": tier, "model": model, "calls": n, "in": int(i or 0), "out": int(o or 0),
-             "think": int(th or 0), "cost": float(c or 0), "ms": int(ms or 0)}
-            for t, tier, model, n, i, o, th, c, ms in usage]
+             "think": int(th or 0), "cost": float(c or 0), "ms": int(ms or 0), "flex": int(fx or 0)}
+            for t, tier, model, n, i, o, th, c, ms, fx in usage]
     step_ms = {tool: (n, int(ms or 0)) for tool, n, ms in steps}
     totals = {"letters": len(ok), "wall_s": sum(r["seconds"] for r in ok), "step_ms": step_ms}
     return rows, totals
@@ -1508,8 +1519,10 @@ def cmd_cost_report(args) -> int:
         "# Where the money and time go", "",
         "Per task, averaged per letter, from `llm_usage` (every Gemini call: tokens, estimated cost, call time) "
         "and `letter_run_steps` (each tool's time, including code-only work). Cost is the estimate from "
-        "`client.PRICES`; Cloud Billing is the authority. Thinking tokens bill at the output price.", "",
+        "`client.PRICES`, a call Flex PayGo served at `client.FLEX_DISCOUNT` of it; Cloud Billing is the "
+        "authority. Thinking tokens bill at the output price.", "",
     ]
+    _migrate_eval_db()  # llm_usage.service_tier on an eval.db made before it
     for run_id in args.run_ids:
         run_dir = RUNS_DIR / run_id
         if not (run_dir / "run.json").exists():
@@ -1522,15 +1535,16 @@ def cmd_cost_report(args) -> int:
         lines += [
             f"## `{run_id}` ({t['letters']} letters)", "",
             "| Task | Model | Calls / letter | Input tok / call | Output tok / call | Thinking tok / call | "
-            "$ / letter | Share of cost | Seconds / call | Seconds / letter |",
-            "|---|---|---|---|---|---|---|---|---|---|",
+            "$ / letter | Share of cost | Seconds / call | Seconds / letter | Served by Flex |",
+            "|---|---|---|---|---|---|---|---|---|---|---|",
         ]
         for r in rows:
             c = r["calls"] or 1
             lines.append(
                 f"| {r['task']} | {r['model']} ({r['tier']}) | {r['calls'] / n:.1f} | {r['in'] // c:,} | "
                 f"{r['out'] // c:,} | {r['think'] // c:,} | ${r['cost'] / n:.4f} | {r['cost'] / total_cost:.0%} | "
-                f"{r['ms'] / c / 1000:.1f} | {r['ms'] / n / 1000:.1f} |")
+                f"{r['ms'] / c / 1000:.1f} | {r['ms'] / n / 1000:.1f} | {r['flex'] / c:.0%} |")
+        all_calls, flex_calls = sum(r["calls"] for r in rows), sum(r["flex"] for r in rows)
         llm_s = sum(r["ms"] for r in rows) / 1000 / n
         style = t["step_ms"].get("style_lint", (0, 0))
         steps_s = sum(ms for _, ms in t["step_ms"].values()) / 1000 / n
@@ -1540,6 +1554,7 @@ def cmd_cost_report(args) -> int:
             "",
             "| Per letter | |", "|---|---|",
             f"| Total cost | ${sum(r['cost'] for r in rows) / n:.4f} |",
+            f"| Served by Flex PayGo | {flex_calls} of {all_calls} calls ({flex_calls / (all_calls or 1):.0%}) |",
             f"| Wall-clock time | {wall:.0f}s |",
             f"| Inside Gemini calls | {llm_s:.0f}s ({llm_s / wall if wall else 0:.0%}) |",
             f"| Inside tool steps (LLM + code) | {steps_s:.0f}s; style_lint (code only) "
@@ -2457,7 +2472,7 @@ def cmd_plant(args) -> int:
 # The logic is in scripts/eval_checkpoints.py (pure functions); these commands only read the run's
 # files and llm_usage, and write the committed JSONL and reports. No LLM, no judge call.
 USAGE_COLUMNS = ("run_id", "task", "tier", "model", "input_tokens", "cached_tokens", "output_tokens",
-                 "thinking_tokens", "cost_usd", "duration_ms")
+                 "thinking_tokens", "cost_usd", "duration_ms", "service_tier")
 THINKING_LEVELS = ("minimal", "low", "medium", "high")
 
 
@@ -2497,8 +2512,11 @@ def _usage_rows(db_path: Path, run_ids: list[int]) -> list[dict]:
         raise SystemExit(f"No {_rel(db_path)}: the run's cost and tokens live in its llm_usage table")
     con = sqlite3.connect(db_path.resolve().as_uri() + "?mode=ro", uri=True)
     try:
+        have = {r[1] for r in con.execute("PRAGMA table_info(llm_usage)")}
+        # an eval.db from before llm_usage.service_tier (read-only: no migrating here) reads as standard
+        cols = [c if c in have else f"NULL AS {c}" for c in USAGE_COLUMNS]
         marks = ", ".join("?" * len(run_ids))
-        rows = con.execute(f"SELECT {', '.join(USAGE_COLUMNS)} FROM llm_usage WHERE run_id IN ({marks}) ORDER BY id",
+        rows = con.execute(f"SELECT {', '.join(cols)} FROM llm_usage WHERE run_id IN ({marks}) ORDER BY id",
                            list(run_ids)).fetchall()
     finally:
         con.close()
@@ -2586,7 +2604,7 @@ def _build_letters_checkpoint(ec, args, existing: list[dict]) -> dict:
         if not meta_path.exists():
             raise ec.CheckpointError(f"no {_rel(meta_path)}")
         metas.append(json.loads(meta_path.read_text(encoding="utf-8")))
-    run_meta = metas[0] if len(metas) == 1 else ec.join_run_halves(metas)
+    run_meta = metas[0] if len(metas) == 1 else ec.join_run_halves(metas, mixed_commits=args.mixed_commits)
     if not args.judge:
         raise ec.CheckpointError("a letters checkpoint needs at least one --judge TAG[,TAG]")
     judgings = []
@@ -2802,6 +2820,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--split", choices=["dev", "test"], help=SPLIT_HELP + " (a v2 run needs this or --only)")
     p.add_argument("--resume", action="store_true",
                    help="continue an interrupted run (same --label): keep finished jobs, redo the rest")
+    p.add_argument("--flex", action="store_true",
+                   help="ask for Gemini Flex PayGo on every call (half price, slower; docs/flex-paygo-plan.md)")
     p.set_defaults(fn=cmd_run)
 
     p = add("read", help="write evals/runs/<run>/letters.md, every letter in one readable file")
@@ -2880,6 +2900,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--estimator", choices=["panel", "ab-mean"], default="panel",
                    help="panel: the adjudicated final answer (c0-c4); ab-mean: the mean of graders A and B "
                         "(docs/judge-noise-plan.md D1)")
+    p.add_argument("--mixed-commits", action="store_true",
+                   help="run halves written from different commits (e.g. one resumed later): join them and "
+                        "record every commit; every other setting must still match")
     p.add_argument("--allow-mixed-panel", action="store_true",
                    help="letters judged by different panel shapes (some by grader A only): record each one's")
     p.add_argument("--gate", metavar="vN", help="score it against evals/results/v2/gate-vN.json, print the scorecard "

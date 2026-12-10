@@ -1,6 +1,7 @@
 """Self-test the configured LLM provider end to end.
 
     python scripts/check_llm.py
+    python scripts/check_llm.py --flex   # one call per tier on Flex PayGo (docs/flex-paygo-plan.md step 4)
 
 Loads the same env/config the app uses (via app.llm.client), then makes one tiny
 complete_json call and one tiny complete_text call on EACH tier (small / mid /
@@ -11,6 +12,11 @@ llm_usage like any other, so this also proves usage logging works.
 Provider-agnostic on purpose: it drives the same functions extract.py, match.py
 and cover_letter.py call, so a PASS means the provider actually works end to end
 for every tier the app uses, not just that credentials exist.
+
+``--flex`` instead makes one tiny complete_json call per tier inside ``client.flex_calls()`` and
+prints, per call, the tier Google says served it (``llm_usage.service_tier``, from the response's
+``traffic_type``), the seconds it took and the logged cost, so it shows whether the Flex headers
+are accepted and every tier's model serves on Flex at half price.
 """
 
 from __future__ import annotations
@@ -73,7 +79,47 @@ def _max_usage_id() -> int:
         return db.scalar(select(func.coalesce(func.max(LlmUsage.id), 0))) or 0
 
 
+def flex_check() -> int:
+    """One complete_json per tier on Flex PayGo; PASS when every row says flex."""
+    import time
+
+    from sqlalchemy import select
+
+    from app.models import LlmUsage
+
+    print(f"Provider : {client.LLM_PROVIDER}, Vertex {client.GEMINI_USE_VERTEX}, "
+          f"location {client.GOOGLE_CLOUD_LOCATION}")
+    start_id = _max_usage_id()
+    fallbacks = client.flex_fallbacks()
+    ok = True
+    for tier in client.TIERS:
+        model = client.model_for(tier)
+        t0 = time.monotonic()
+        try:
+            with client.flex_calls():
+                client.complete_json("You are a test. Reply as JSON only.", "Set the answer field to OK.",
+                                     schema=_Ping, temperature=0, tier=tier, task="check_llm_flex")
+        except Exception as exc:  # noqa: BLE001
+            print(f"[{tier:6}] {model:26} FAIL — {str(exc)[:240]}")
+            _diagnose(exc, client.LLM_PROVIDER)
+            return 1
+        secs = time.monotonic() - t0
+        with client._usage_session() as db:
+            row = db.scalars(select(LlmUsage).where(LlmUsage.id > start_id).order_by(LlmUsage.id.desc())).first()
+        start_id = row.id if row is not None else start_id
+        served = row.service_tier if row is not None else None
+        ok &= served == client.FLEX
+        print(f"[{tier:6}] {model:26} served by {served or 'unknown'}, {secs:.1f}s, "
+              f"logged ${float(row.cost_usd) if row is not None else 0:.6f}")
+    print(f"Flex calls retried on standard: {client.flex_fallbacks() - fallbacks}")
+    print()
+    print("PASS — every tier served on Flex." if ok else "NOT ALL FLEX — see the rows above.")
+    return 0 if ok else 1
+
+
 def main() -> int:
+    if "--flex" in sys.argv[1:]:
+        return flex_check()
     provider = client.LLM_PROVIDER
     print(f"Provider : {provider}")
     if provider not in _KEY_HINTS:

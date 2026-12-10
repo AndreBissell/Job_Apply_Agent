@@ -142,9 +142,11 @@ def test_allowlist_is_pinned():
     assert ec.COMPARABLE_KEYS == ("set", "split", "judge", "scorer_sha256", "judgings")
     assert ec.SETTINGS_KEYS == ("run", "judge_tags", "judge_backends", "commit", "engine", "models", "thinking",
                                 "prices_seen", "given_by_hand",  # given_by_hand: D13, added on purpose in step 2
-                                "rejudged")  # rejudged: judge-noise plan step 6, added on purpose
+                                "rejudged",  # rejudged: judge-noise plan step 6, added on purpose
+                                "service_tier")  # service_tier: docs/flex-paygo-plan.md step 3, added on purpose
     assert ec.REJUDGED_KEYS == ("key", "stale", "by")
     assert ec.TASK_KEYS == ("model", "calls", "in", "cached", "out", "think", "cost_usd", "ms")
+    assert ec.TASK_FLEX_KEYS == ("calls", "in", "cached", "out", "think")  # by_task.<task>.flex: flex-paygo plan
     assert ec.PROBLEM_KEYS == ("n", "low", "high", "lost")
 
 
@@ -313,6 +315,34 @@ def test_run_halves_must_share_code_and_settings(field, value):
     b[field] = value
     with pytest.raises(ec.CheckpointError, match=f"differ in {field}"):
         ec.join_run_halves([a, b])
+
+
+def test_run_halves_mixed_commits_join_and_record_every_commit():
+    # --mixed-commits: a half resumed after a later commit still joins, and the joined run names
+    # every commit (in order, no repeats), never just one of them.
+    a, b = _halves()
+    a["commit"] = "abc1234-dirty+def5678-dirty"
+    b["commit"] = "abc1234-dirty"
+    joined = ec.join_run_halves([a, b], mixed_commits=True)
+    assert joined["commit"] == "abc1234-dirty+def5678-dirty"
+    assert joined["run_id"] == "half-a+half-b"
+    b["commit"] = None  # one half's commit unknown: the whole is unknown
+    assert ec.join_run_halves([a, b], mixed_commits=True)["commit"] is None
+
+
+def test_run_halves_same_commit_unchanged_by_mixed_commits():
+    a, b = _halves()
+    assert ec.join_run_halves([a, b], mixed_commits=True)["commit"] == "abc1234"
+
+
+@pytest.mark.parametrize("field,value", [("thinking", {"strong": "medium"}), ("engine", "workflow"),
+                                         ("split", "test"), ("service_tier", "flex")])
+def test_run_halves_mixed_commits_relaxes_nothing_else(field, value):
+    a, b = _halves()
+    b["commit"] = "zzz9999"
+    b[field] = value
+    with pytest.raises(ec.CheckpointError, match=f"differ in {field}"):
+        ec.join_run_halves([a, b], mixed_commits=True)
 
 
 def test_run_halves_must_cover_different_ads():
@@ -968,6 +998,42 @@ def test_history_skips_a_replaced_checkpoint_and_the_list_marks_it():
     chain = _section(ec.render_history(cps, PRICES), "## 1. Kept chain", "Change from the parent")
     assert "| c5 |" in chain and "| c2 |" not in chain
     assert "| c2 (replaced by c5) |" in ec.render_list(cps, PRICES)
+
+
+def test_history_charts_mark_a_flex_checkpoint():
+    # A kept checkpoint run on Flex PayGo is marked on every chart (a dashed line through its point,
+    # "Flex PayGo used" at its top, its id in the same colour) and named in a line under the Trends heading (owner, 2026-12-10:
+    # a visual note for the jump in cost and time).
+    import xml.etree.ElementTree as ET
+    ns = "{http://www.w3.org/2000/svg}"
+    std = _cp("c5", _letters([9, 8, 8, 8]), run="r5", parent="c2", service_tier="standard")
+    flex = _cp("c6", _letters([9, 8, 8, 8]), run="r6", parent="c5", service_tier="flex")
+    cps = HIST + [std, flex]
+    trends = _section(ec.render_history(cps, PRICES), "## 2. Trends", "## 3.")
+    assert "Flex PayGo used: c6 (marked on the charts)." in trends
+    assert "at 50% of the price" in trends and "`letter_flex_enabled`" in trends
+    charts = ec.history_charts(cps, PRICES)
+    assert len(charts) == 3
+    for svg in charts.values():
+        root = ET.fromstring(svg)
+        texts = {t.text: t for t in root.iter(ns + "text")}
+        assert texts["Flex PayGo used"].get("fill") == ec._NOTE         # the note, in the marker colour
+        assert texts["c6"].get("fill") == ec._NOTE and texts["c5"].get("fill") != ec._NOTE
+        dashed = [ln for ln in root.iter(ns + "line") if ln.get("stroke-dasharray")]
+        assert len(dashed) == 1                                        # one marker line, through c6
+        assert dashed[0].get("x1") == texts["c6"].get("x")
+        assert list(texts).count("Flex PayGo used") == 1
+
+
+def test_history_without_flex_has_no_flex_marker():
+    # No Flex checkpoint: no note, no marker, and the chart is byte for byte what it was before notes.
+    std = _cp("c5", _letters([9, 8, 8, 8]), run="r5", parent="c2", service_tier="standard")
+    cps = HIST + [std]
+    assert "Flex" not in ec.render_history(cps, PRICES)
+    for svg in ec.history_charts(cps, PRICES).values():
+        assert "Flex" not in svg and "stroke-dasharray" not in svg
+    pts = [("c0", 7.5), ("c2", 8.0)]
+    assert ec.svg_chart("points", "P", "P", pts, 10) == ec.svg_chart("points", "P", "P", pts, 10, {})
 
 
 def test_history_shows_the_engine_only_once_two_are_used():

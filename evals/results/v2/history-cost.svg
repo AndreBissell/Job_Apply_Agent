@@ -13,19 +13,24 @@
 <line x1="70" y1="56.0" x2="690" y2="56.0" stroke="#e5e7eb" stroke-width="1"/>
 <text x="62" y="60.0" text-anchor="end" font-size="12" fill="#6b7280">0.33</text>
 <text x="94.8" y="314" text-anchor="middle" font-size="13" font-weight="600" fill="#374151">c0</text>
-<text x="237.4" y="314" text-anchor="middle" font-size="13" font-weight="600" fill="#374151">c6</text>
-<text x="380.0" y="314" text-anchor="middle" font-size="13" font-weight="600" fill="#374151">c7</text>
-<text x="522.6" y="314" text-anchor="middle" font-size="13" font-weight="600" fill="#374151">c21</text>
-<text x="665.2" y="314" text-anchor="middle" font-size="13" font-weight="600" fill="#374151">c22</text>
-<polyline points="94.8,107.0 237.4,107.0 380.0,179.1 522.6,158.6 665.2,187.9" fill="none" stroke="#2563eb" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="208.9" y="314" text-anchor="middle" font-size="13" font-weight="600" fill="#374151">c6</text>
+<text x="323.0" y="314" text-anchor="middle" font-size="13" font-weight="600" fill="#374151">c7</text>
+<text x="437.0" y="314" text-anchor="middle" font-size="13" font-weight="600" fill="#374151">c21</text>
+<text x="551.1" y="314" text-anchor="middle" font-size="13" font-weight="600" fill="#374151">c22</text>
+<text x="665.2" y="314" text-anchor="middle" font-size="13" font-weight="600" fill="#7c3aed">c24</text>
+<line x1="665.2" y1="54" x2="665.2" y2="290" stroke="#7c3aed" stroke-width="2" stroke-dasharray="6 4"/>
+<text x="656.0" y="48" text-anchor="middle" font-size="13" font-weight="700" fill="#7c3aed">Flex PayGo used</text>
+<polyline points="94.8,107.0 208.9,107.0 323.0,179.1 437.0,158.6 551.1,187.9 665.2,230.8" fill="none" stroke="#2563eb" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>
 <circle cx="94.8" cy="107.0" r="9" fill="#f97316" stroke="#ffffff" stroke-width="3"/>
 <text x="94.8" y="91.0" text-anchor="middle" font-size="14" font-weight="700" fill="#111827" stroke="#ffffff" stroke-width="4" paint-order="stroke">$0.2581</text>
-<circle cx="237.4" cy="107.0" r="9" fill="#f97316" stroke="#ffffff" stroke-width="3"/>
-<text x="237.4" y="91.0" text-anchor="middle" font-size="14" font-weight="700" fill="#111827" stroke="#ffffff" stroke-width="4" paint-order="stroke">$0.2581</text>
-<circle cx="380.0" cy="179.1" r="9" fill="#f97316" stroke="#ffffff" stroke-width="3"/>
-<text x="380.0" y="163.1" text-anchor="middle" font-size="14" font-weight="700" fill="#111827" stroke="#ffffff" stroke-width="4" paint-order="stroke">$0.1564</text>
-<circle cx="522.6" cy="158.6" r="9" fill="#f97316" stroke="#ffffff" stroke-width="3"/>
-<text x="522.6" y="142.6" text-anchor="middle" font-size="14" font-weight="700" fill="#111827" stroke="#ffffff" stroke-width="4" paint-order="stroke">$0.1853</text>
-<circle cx="665.2" cy="187.9" r="9" fill="#f97316" stroke="#ffffff" stroke-width="3"/>
-<text x="665.2" y="171.9" text-anchor="middle" font-size="14" font-weight="700" fill="#111827" stroke="#ffffff" stroke-width="4" paint-order="stroke">$0.1440</text>
+<circle cx="208.9" cy="107.0" r="9" fill="#f97316" stroke="#ffffff" stroke-width="3"/>
+<text x="208.9" y="91.0" text-anchor="middle" font-size="14" font-weight="700" fill="#111827" stroke="#ffffff" stroke-width="4" paint-order="stroke">$0.2581</text>
+<circle cx="323.0" cy="179.1" r="9" fill="#f97316" stroke="#ffffff" stroke-width="3"/>
+<text x="323.0" y="163.1" text-anchor="middle" font-size="14" font-weight="700" fill="#111827" stroke="#ffffff" stroke-width="4" paint-order="stroke">$0.1564</text>
+<circle cx="437.0" cy="158.6" r="9" fill="#f97316" stroke="#ffffff" stroke-width="3"/>
+<text x="437.0" y="142.6" text-anchor="middle" font-size="14" font-weight="700" fill="#111827" stroke="#ffffff" stroke-width="4" paint-order="stroke">$0.1853</text>
+<circle cx="551.1" cy="187.9" r="9" fill="#f97316" stroke="#ffffff" stroke-width="3"/>
+<text x="551.1" y="171.9" text-anchor="middle" font-size="14" font-weight="700" fill="#111827" stroke="#ffffff" stroke-width="4" paint-order="stroke">$0.1440</text>
+<circle cx="665.2" cy="230.8" r="9" fill="#f97316" stroke="#ffffff" stroke-width="3"/>
+<text x="665.2" y="214.8" text-anchor="middle" font-size="14" font-weight="700" fill="#111827" stroke="#ffffff" stroke-width="4" paint-order="stroke">$0.0835</text>
 </svg>

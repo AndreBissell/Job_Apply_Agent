@@ -199,7 +199,7 @@ plan's Decision log and a one-line result here.
 |---|---|---|---|---|---|---|---|---|
 | D-A | Workflow as the default engine | I10, I11 | C T | $0 | No | Owner decision | planned | |
 | E1 | `match_profile`: fewer gaps called partial (more thinking; "same activity?" prompt) | I1 | C T | ~$1.50 | No (answer key) | — | planned | |
-| E2 | Flex PayGo, plus a request timeout | I12, I11 | C (T worse) | ~$0.40 | No | Read the Flex page | planned | |
+| E2 | Flex PayGo, plus a request timeout | I12, I11 | C (T worse) | ~$1.42 | Yes (owner's choice) | Read the Flex page | done | c24, 2026-12-10: pass, kept; $0.0835 vs $0.144 a letter (-42%), 546 vs 163 s, points within noise. Setting `letter_flex_enabled`, off until the trial ends ([plan](flex-paygo-plan.md)) |
 | E3 | Replay tool, control run (gives T), "should address" tier | I2, I0 | S | ~$7.80 + 2 panels | Yes | T1 helps | planned | |
 | E4 | Writer thinking `medium`; Flash writer | I9, I12 | C T | ~$3.90 + 1 panel per arm | Yes | E3 (T, replay) | planned | |
 | E5 | Writer rules R1 to R4 | I3 to I8 | S | ~$2 per rule screen; ~$3.90 + 1 panel to confirm | Confirm only | E3 | planned | |

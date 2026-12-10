@@ -217,7 +217,7 @@ class TestLetterSettings:
     def test_defaults(self, db):
         assert letter_settings(db, 1) == {
             "auto_min_score": 75, "enabled": True, "loop_min_score": 85, "pipeline_min_score": 85,
-            "engine": "workflow",
+            "engine": "workflow", "flex": False,  # flex: docs/flex-paygo-plan.md, off by default
             "side_outputs": ("answer_screening", "suggest_learning", "suggest_resume_tweaks"),
             "limits": {"max_drafts": 3, "max_tool_calls": 15, "max_cost_usd": 0.5},
         }
