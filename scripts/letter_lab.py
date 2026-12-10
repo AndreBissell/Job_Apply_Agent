@@ -2604,7 +2604,7 @@ def _build_letters_checkpoint(ec, args, existing: list[dict]) -> dict:
         if not meta_path.exists():
             raise ec.CheckpointError(f"no {_rel(meta_path)}")
         metas.append(json.loads(meta_path.read_text(encoding="utf-8")))
-    run_meta = metas[0] if len(metas) == 1 else ec.join_run_halves(metas)
+    run_meta = metas[0] if len(metas) == 1 else ec.join_run_halves(metas, mixed_commits=args.mixed_commits)
     if not args.judge:
         raise ec.CheckpointError("a letters checkpoint needs at least one --judge TAG[,TAG]")
     judgings = []
@@ -2898,6 +2898,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--estimator", choices=["panel", "ab-mean"], default="panel",
                    help="panel: the adjudicated final answer (c0-c4); ab-mean: the mean of graders A and B "
                         "(docs/judge-noise-plan.md D1)")
+    p.add_argument("--mixed-commits", action="store_true",
+                   help="run halves written from different commits (e.g. one resumed later): join them and "
+                        "record every commit; every other setting must still match")
     p.add_argument("--allow-mixed-panel", action="store_true",
                    help="letters judged by different panel shapes (some by grader A only): record each one's")
     p.add_argument("--gate", metavar="vN", help="score it against evals/results/v2/gate-vN.json, print the scorecard "

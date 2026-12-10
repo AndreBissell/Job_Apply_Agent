@@ -317,6 +317,34 @@ def test_run_halves_must_share_code_and_settings(field, value):
         ec.join_run_halves([a, b])
 
 
+def test_run_halves_mixed_commits_join_and_record_every_commit():
+    # --mixed-commits: a half resumed after a later commit still joins, and the joined run names
+    # every commit (in order, no repeats), never just one of them.
+    a, b = _halves()
+    a["commit"] = "abc1234-dirty+def5678-dirty"
+    b["commit"] = "abc1234-dirty"
+    joined = ec.join_run_halves([a, b], mixed_commits=True)
+    assert joined["commit"] == "abc1234-dirty+def5678-dirty"
+    assert joined["run_id"] == "half-a+half-b"
+    b["commit"] = None  # one half's commit unknown: the whole is unknown
+    assert ec.join_run_halves([a, b], mixed_commits=True)["commit"] is None
+
+
+def test_run_halves_same_commit_unchanged_by_mixed_commits():
+    a, b = _halves()
+    assert ec.join_run_halves([a, b], mixed_commits=True)["commit"] == "abc1234"
+
+
+@pytest.mark.parametrize("field,value", [("thinking", {"strong": "medium"}), ("engine", "workflow"),
+                                         ("split", "test"), ("service_tier", "flex")])
+def test_run_halves_mixed_commits_relaxes_nothing_else(field, value):
+    a, b = _halves()
+    b["commit"] = "zzz9999"
+    b[field] = value
+    with pytest.raises(ec.CheckpointError, match=f"differ in {field}"):
+        ec.join_run_halves([a, b], mixed_commits=True)
+
+
 def test_run_halves_must_cover_different_ads():
     a, b = _halves()
     b["results"].append(_result("acme-dev", 103))

@@ -167,8 +167,8 @@ merge (the setting off costs nothing), with a note.
       listed here with its reason).
 - [x] `python scripts/js_globals.py --check` passes (new sidebar code).
 - [x] Smoke test shows `ON_DEMAND_FLEX` on all three tiers (or the plan is revised).
-- [ ] Arm run written, panels packed; spend within $4.
-- [ ] Owner has judged; checkpoint c24 recorded with its verdict; compare and history written.
+- [x] Arm run written, panels packed; spend within $4.
+- [x] Owner has judged; checkpoint c24 recorded with its verdict; compare and history written.
 - [ ] Billing check done (owner).
 - [ ] Default decided; PROGRESS.md entry; CLAUDE.md Now updated; PR open.
 
@@ -329,3 +329,43 @@ merge (the setting off costs nothing), with a note.
   under the $4 cap. Cloud Billing is the authority (step 7).
 - Panels packed: `flex-a-1` (9 packets) and `flex-b-1` (8). **Next: the owner judges both with
   judge v1**, then step 6 (settle the commit mismatch, checkpoint c24 against c22).
+
+### 2026-12-10 — step 6: judged, checkpoint c24 (pass, kept)
+
+- The owner asked me to run the judging ("go ahead and judge em"). Judge v1 (Opus, CLI 2.1.317,
+  pin check passed) on `flex-a-1` and `flex-b-1`: grade A and B, check, disagreements,
+  adjudicate, merge. One grader answer in `flex-a-1` came back in the wrong shape (a row
+  missing) and a fresh judge redid it.
+- **The commit mismatch** (entry above): `checkpoint` gained `--mixed-commits`. With it, halves
+  may differ in commit only, and the joined run records every commit
+  (`1a8e3c9-dirty+3e7ed22-dirty`), the way a resumed run already does. Without it the join still
+  refuses (the existing test is unchanged). New tests in tests/test_eval_checkpoints.py: the
+  join records every commit (unknown if any is unknown), a shared commit is unchanged, and the
+  option relaxes no other field (thinking, engine, split, service_tier). No test changed.
+- **c24** (E2, parent c22, ab-mean, gate v1): points **7.33** (half A 7.53, half B 6.95);
+  c22 7.63. $0.0835 and 546 s a letter.
+
+| Rule | Result |
+|---|---|
+| (a) cost ≤ $0.086 | $0.0835: **pass** |
+| (b) ≥ 80% of calls on Flex | 103 of 103 (100%): **pass** |
+| (c) 17 drafts, no run failed by Flex | 17/17, 0 fallbacks: **pass** |
+| (d) seconds (reported) | 546 s vs 163 s (3.3×); slowest letter 21 min |
+| (e) no WARN on points (lines 2, 3) or untrue | line 2 CHECK (−0.30), line 3 n/a, line 5 OK: **pass** |
+
+- **Verdict: pass, kept** (the code merges; the setting stays off until step 8).
+- Below two gate floors, explained in c24's note:
+  - **F1:** one letter (seek-95100426) offers an internship as meeting a "2+ years" row. Grader A
+    called it high, B low (mean 0.5). That is the writer's years slip, the failure c23 targeted;
+    Flex serves the same model and prompt, so it is not the cause.
+  - **F13:** one letter at 342 words (limit 340), writer variation.
+- **CHECK on lines 2 and 6:**
+  - Line 2: points −0.30 vs c22, between OK (−0.25) and WARN (−0.5). c22 was written another
+    day, and c8 vs c7 showed a run-day effect of +0.70. Against the anchor c6 it is −0.01.
+  - Line 6 (missed rows vs c6, +0.46): c22 already had +0.38.
+  - The gate's answer to a CHECK is one extra writer draw of the arm (`--aa-of c24`). That is a
+    paid run (about $1.40 of Gemini plus a judging), not in this task's go-ahead. It is left to the
+    owner, and I don't recommend it. Flex changes the price, not the prompt, so a second draw would
+    measure writer noise, not Flex.
+- Files: evals/results/v2/compare-c22-c24.md, history.md (25 checkpoints).
+- Next: step 7 (billing check, owner), step 8 (the default, owner).

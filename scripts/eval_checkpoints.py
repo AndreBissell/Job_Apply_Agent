@@ -356,16 +356,30 @@ def _is_current(rec: dict, key: str, current: dict[str, str] | None) -> bool:
 HALF_FIELDS = ("engine", "strong_model", "split", "models", "thinking", "commit", "service_tier")
 
 
-def join_run_halves(metas: list[dict]) -> dict:
+def _joined_commits(metas: list[dict]) -> str | None:
+    """Every commit the halves were written from, in order, joined with "+" as a resumed run records
+    them ("abc1234+def5678"); unknown if any half's commit is unknown."""
+    commits = [m.get("commit") for m in metas]
+    if any(c is None for c in commits):
+        return None
+    return "+".join(dict.fromkeys(part for c in commits for part in c.split("+")))
+
+
+def join_run_halves(metas: list[dict], mixed_commits: bool = False) -> dict:
     """One run.json from the halves of a run made as parallel letter runs (each with its own label and
     different ads). They must agree on every HALF_FIELDS value and cover different ads; the joined run's
     id is the halves' ids joined with "+" (a plain name for the privacy guard), and it keeps them in
-    `halves` so each judge record can belong to any half."""
+    `halves` so each judge record can belong to any half.
+
+    `mixed_commits` (checkpoint --mixed-commits, given by hand) lets the halves differ in commit only,
+    e.g. a half resumed after a commit that changed no letter (docs/flex-paygo-plan.md, 2026-12-10).
+    The joined run then records every commit, never one of them."""
     if len(metas) < 2:
         raise CheckpointError("joining run halves needs at least two runs")
     first = metas[0]
+    fields = [f for f in HALF_FIELDS if not (mixed_commits and f == "commit")]
     for m in metas[1:]:
-        odd = [f for f in HALF_FIELDS if m.get(f) != first.get(f)]
+        odd = [f for f in fields if m.get(f) != first.get(f)]
         if odd:
             raise CheckpointError(f"run halves {first['run_id']} and {m['run_id']} differ in {', '.join(odd)}: "
                                   "they are not one run")
@@ -377,7 +391,8 @@ def join_run_halves(metas: list[dict]) -> dict:
                                       "halves must cover different ads")
             seen[r["key"]] = m["run_id"]
     ids = [m["run_id"] for m in metas]
-    return {**first, "run_id": "+".join(ids), "halves": ids,
+    joined = {**first, "commit": _joined_commits(metas)} if mixed_commits else first
+    return {**joined, "run_id": "+".join(ids), "halves": ids,
             "created_at": min(m.get("created_at") or "" for m in metas) or None,
             "results": [r for m in metas for r in m["results"]]}
 
