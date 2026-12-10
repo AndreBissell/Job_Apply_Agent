@@ -1004,6 +1004,28 @@ def test_history_skips_a_replaced_checkpoint_and_the_list_marks_it():
     assert "| c2 (replaced by c5) |" in ec.render_list(cps, PRICES)
 
 
+def test_history_charts_mark_a_flex_checkpoint():
+    # A kept checkpoint run on Flex PayGo is labelled on every chart's x-axis and named in a line
+    # under the Trends heading (owner, 2026-12-10: a visual note for the jump in cost and time).
+    std = _cp("c5", _letters([9, 8, 8, 8]), run="r5", parent="c2", service_tier="standard")
+    flex = _cp("c6", _letters([9, 8, 8, 8]), run="r6", parent="c5", service_tier="flex")
+    md = ec.render_history(HIST + [std, flex], PRICES)
+    trends = _section(md, "## 2. Trends", "## 3.")
+    assert 'Flex PayGo used: c6 (marked "(Flex)" on the charts).' in trends
+    assert "at 50% of the price" in trends and "`letter_flex_enabled`" in trends
+    blocks = _mermaid_blocks(md)
+    assert len(blocks) == 3
+    for b in blocks:
+        assert b[2].strip() == 'x-axis ["c0", "c2", "c5", "c6 (Flex)"]'
+
+
+def test_history_without_flex_has_no_flex_note():
+    std = _cp("c5", _letters([9, 8, 8, 8]), run="r5", parent="c2", service_tier="standard")
+    md = ec.render_history(HIST + [std], PRICES)
+    assert "Flex" not in md
+    assert _mermaid_blocks(md)[0][2].strip() == 'x-axis ["c0", "c2", "c5"]'
+
+
 def test_history_shows_the_engine_only_once_two_are_used():
     md = ec.render_history(HIST, PRICES)
     assert "Engine" not in md  # one engine so far: the report reads as it always did

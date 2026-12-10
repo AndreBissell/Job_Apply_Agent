@@ -5,6 +5,16 @@ one block per milestone.
 
 ---
 
+## 2026-12-10 — E2 Flex PayGo for background letters (c24): pass, setting off for now — DONE
+
+- Branch `flex-paygo`, merged into main. Plan `docs/flex-paygo-plan.md`.
+- `client.flex_calls()` sends Gemini's Flex PayGo headers (global endpoint, the three tier models) with a 30-min timeout; one standard retry on 429, 5xx or timeout. `llm_usage.service_tier` (migration) records what served each call, and a Flex call is costed at half (`FLEX_DISCOUNT`).
+- Setting `letter_flex_enabled` (⚙ Settings, "Cheaper background letters"): background letters only; clicked letters always run standard. **Off by default**: the owner will turn it on when the trial ends (2026-12-30).
+- Harness: `letter_lab.py run --flex`, Flex share in `cost-report` and checkpoints, `check_llm.py --flex`, `checkpoint --mixed-commits` (halves written from different commits), and the history charts mark a Flex checkpoint.
+- **c24** vs c22: $0.0835 vs $0.144 a letter (-42%), 546 vs 163 s (3.3x), 103/103 calls on Flex with no fallbacks; points 7.33 vs 7.63 (CHECK, within noise). Below F1 (one years overclaim, writer slip) and F13 (342 words). Pass, kept.
+
+---
+
 ## 2026-12-09 — D-A adopted: the workflow is the default letter engine (c22 baseline) — DONE
 
 - Branch `workflow-base`, from main, merged by pull request. Plan `docs/workflow-default-plan.md`. Carries the fixes from `revision-optimisation-2`: the checker's row-id parsing ("R3 (PARTIAL)" -> R3), a letter's cost from its own run, lettered row ids (R1b), the per-call thinking override, eval.db's $35 daily cap.

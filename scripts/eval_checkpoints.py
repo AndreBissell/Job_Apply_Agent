@@ -1854,10 +1854,23 @@ def render_history(cps: list[dict], prices: dict, set_name: str = "v2") -> str:
                 for p, c in zip(chain, chain[1:]) if p["settings"].get("engine") != c["settings"].get("engine")]
     if switches:
         lines += ["Engine changes along the chain: " + ", ".join(switches) + ".", ""]
+    # A checkpoint run on Flex PayGo is named on the charts' x-axis ("c24 (Flex)"), with a line saying
+    # why its cost and time jump (docs/flex-paygo-plan.md, owner 2026-12-10). Mermaid's xychart has no
+    # annotations, so the label is the marker. A chain with no Flex checkpoint reads as it always did.
+    flex = [c["id"] for c in chain if service_tier(c) == "flex"]
+    if flex:
+        lines += [f"Flex PayGo used: {', '.join(flex)} (marked \"(Flex)\" on the charts). Flex PayGo serves the same "
+                  f"model and prompt at {FLEX_DISCOUNT:.0%} of the price, more slowly, so the drop in cost and the rise "
+                  "in seconds there come from the service tier, not the letter. It is a setting "
+                  "(`letter_flex_enabled`) for background letters; clicked letters always run standard.", ""]
+
+    def x_label(c: dict) -> str:
+        return f"{c['id']} (Flex)" if service_tier(c) == "flex" else c["id"]
+
     for m, title, y, top in (("points", "Points per letter", "Points (0-10)", 10),
                              ("cost_today", "Cost per letter at today's prices", "USD", None),
                              ("seconds", "Seconds per letter", "Seconds", None)):
-        lines += mermaid_chart(title, y, [(c["id"], sums[c["id"]][m]) for c in chain], top) + [""]
+        lines += mermaid_chart(title, y, [(x_label(c), sums[c["id"]][m]) for c in chain], top) + [""]
 
     # 3. Not kept
     lines += ["## 3. Not kept", "",

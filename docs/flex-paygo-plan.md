@@ -169,8 +169,8 @@ merge (the setting off costs nothing), with a note.
 - [x] Smoke test shows `ON_DEMAND_FLEX` on all three tiers (or the plan is revised).
 - [x] Arm run written, panels packed; spend within $4.
 - [x] Owner has judged; checkpoint c24 recorded with its verdict; compare and history written.
-- [ ] Billing check done (owner).
-- [ ] Default decided; PROGRESS.md entry; CLAUDE.md Now updated; PR open.
+- [ ] Billing check done (owner): moved to the open manual checks below.
+- [x] Default decided (off for now, owner 2026-12-10); PROGRESS.md entry; CLAUDE.md Now updated; merged to main.
 
 ## Open manual checks (the owner drives them, at the end)
 
@@ -369,3 +369,18 @@ merge (the setting off costs nothing), with a note.
     measure writer noise, not Flex.
 - Files: evals/results/v2/compare-c22-c24.md, history.md (25 checkpoints).
 - Next: step 7 (billing check, owner), step 8 (the default, owner).
+
+### 2026-12-10 — step 8: the default (owner): off for now, on when the trial ends
+
+- The owner: Flex PayGo is the setting for real letters and will be turned on when the Gemini
+  trial ends (2026-12-30), but the extra time per letter (3.3×) isn't worth it while the trial
+  pays. So `letter_flex_enabled` stays **off by default**; nothing in main changes until the
+  owner flips it in ⚙ Settings.
+- c24 stays in the kept chain as recorded (kept = the code is adopted, not the default).
+  At the owner's request the history charts mark it: the x-axis names a Flex checkpoint
+  "c24 (Flex)", and a line under the Trends heading says Flex PayGo was used there and why
+  cost falls and seconds rise. Mermaid's xychart has no annotations, so the label is the marker.
+  Code in `eval_checkpoints.render_history`; two new tests (a Flex checkpoint is marked, a chain
+  without one is unchanged). No test changed.
+- Merged `flex-paygo` into main. Step 7 (billing) stays open as a manual check.
+

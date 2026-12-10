@@ -32,17 +32,20 @@ LLM agent's cost and quality bottlenecks are and how to optimise them.
 Overview: README.md. Architecture: docs/ARCHITECTURE.md. DB design: docs/database-schema.md.
 
 
-## Now (updated 2026-12-09)
+## Now (updated 2026-12-10)
 
 - **Stage: optimising the cover-letter agent** — higher judge-v1 scores, lower cost per letter.
   Plan: docs/agent-optimisation-plan.md (§7 lists the experiments). **D-A done:** the workflow
   is the default engine and **c22 is the baseline** (docs/workflow-default-plan.md; the years rows
-  tried with it as c23, not kept). Next task: the owner's pick. Branch `revision-optimisation-2`
+  tried with it as c23, not kept). **E2 done:** Flex PayGo (c24, kept, half price, 3.3× slower) is
+  the setting `letter_flex_enabled`, **off until the trial ends**; c24 is the last kept checkpoint,
+  so a standard-tier experiment takes `--parent c22` (docs/flex-paygo-plan.md). Next task: the owner's pick. Branch `revision-optimisation-2`
   (years rows, c16–c21) stays unmerged. Every
   paid experiment (Gemini calls, judge runs) needs the owner's go-ahead first; free analysis
   of existing data is fine. Measure on the eval set's dev split with judge v1 (rules below).
 - **Deadlines:** the Gemini trial ends **2026-12-30** (Flash intro prices double 2027-01-01);
-  OpenAI gpt-5-mini (a dormant fallback) shuts down 2026-12-11. Gemini judging (Hydrogen screens)
+  OpenAI gpt-5-mini (a dormant fallback) shuts down 2026-12-11. When the trial ends, the owner
+  turns on `letter_flex_enabled` (Flex PayGo for background letters, half price). Gemini judging (Hydrogen screens)
   and the `vertex` backend (Claude Opus on Vertex AI: built, parked until its quota is granted,
   docs/vertex-judge-plan.md) spend trial credits; the Claude CLI judge (v1) has no deadline.
 - **Judging:** Opus (judge v1, CLI) decides pass/fail; Gemini 4 Hydrogen (`hydrogen-v1`, ~$5 and
@@ -62,6 +65,7 @@ Open manual checks (the owner drives them; each list is at the end of its plan):
 - ⚙ Settings simplified — docs/settings-simplify-plan.md
 - Pipeline tab — docs/pipeline-tab-plan.md
 - Centrelink-ready PDFs (Quick Apply evidence part 2) — docs/centrelink-ease-apply-plan.md
+- Flex PayGo toggle + Cloud Billing check (step 7) — docs/flex-paygo-plan.md
 
 
 ## PUBLIC REPO — nothing private gets committed (owner, 2026-10-22)
@@ -225,6 +229,12 @@ Cost control (all in client.py + app/llm/usage.py):
     sets the level per tier (default low/medium/medium; strong was high until E4, c7).
   * Gemini 3 is called WITHOUT `temperature` (Google: leave it at 1.0, lowering
     risks looping); the `temperature` argument is ignored there, like GPT-5.
+
+Flex PayGo (docs/flex-paygo-plan.md): `with client.flex_calls():` sends Gemini's Flex headers
+(half price, slower; global endpoint, the three tier models) with a 30-min timeout, and on a 429,
+5xx or timeout retries ONCE on standard. Only background letters use it (`letter_flex_enabled`,
+`production.run_work`); clicked letters (`generate_for`) never do. `llm_usage.service_tier` records
+what served each call (from `traffic_type`), and a Flex call is costed at `FLEX_DISCOUNT`.
 
 Rate limits and workers: on HTTP 429, client.py backs off and retries (max 3);
 delays > 300s are treated as daily exhaustion → DailyQuotaError. The idle loop
