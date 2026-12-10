@@ -290,9 +290,10 @@ The terminal prints section 1 and the path.
 1. **Kept chain.** One row per kept checkpoint, oldest first: id, date, experiment, note, points,
    $ / letter, s / letter, missed rows / letter, untrue / letter; each with its change from the
    parent (with noise label) and from c0.
-2. **Trends.** Three GitHub Mermaid `xychart-beta` line charts over the kept chain: points, $ /
-   letter (today's prices), s / letter. In VS Code's preview they show as code unless a Mermaid
-   extension is installed; the table in 1 has the same numbers.
+2. **Trends.** Three line charts over the kept chain: points, $ / letter (today's prices), s / letter.
+   Since 2026-12-09 they are SVG files beside history.md (`history-points.svg`, `-cost`, `-seconds`,
+   written by `history`), linked from it: a thick line, a large dot per checkpoint and its exact value
+   beside it (Mermaid's `xychart-beta` could do none of these). The table in 1 has the same numbers.
 3. **Not kept.** Failed experiments, each with its parent and its headline differences.
 4. **Measure checkpoints.** E1-style results, one table per experiment.
 5. **Noise references.** The A/A pairs and their `s` per measure.
@@ -609,3 +610,9 @@ Each step ends with the full test suite passing.
   `test_repeat_check_then_compare_history_and_list` checked the printed `## 1. Headline`; it now
   checks `1. Headline` and that no `##`, `|` or `**` is printed (the report file's `## 1. Headline`
   is still checked).
+- **2026-12-09. Trend charts as SVG** (owner: the Mermaid lines were too thin to see). `svg_chart` /
+  `history_charts` in eval_checkpoints.py replace `mermaid_chart`; `letter_lab.py history` writes the
+  three SVGs beside history.md, which links them. Line 5 px, dots r 9 in orange, each value in `fmt`'s
+  format above its dot. **Changed tests:** the Mermaid chart test became an SVG one (parses, linked,
+  one dot per checkpoint, values written, line ≥ 4 px); the byte-for-byte history hash was re-pinned
+  after checking every byte outside Trends is unchanged against the old code. Suite 2456 passed.

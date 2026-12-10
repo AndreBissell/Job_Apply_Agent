@@ -377,10 +377,11 @@ merge (the setting off costs nothing), with a note.
   pays. So `letter_flex_enabled` stays **off by default**; nothing in main changes until the
   owner flips it in ⚙ Settings.
 - c24 stays in the kept chain as recorded (kept = the code is adopted, not the default).
-  At the owner's request the history charts mark it: the x-axis names a Flex checkpoint
-  "c24 (Flex)", and a line under the Trends heading says Flex PayGo was used there and why
-  cost falls and seconds rise. Mermaid's xychart has no annotations, so the label is the marker.
-  Code in `eval_checkpoints.render_history`; two new tests (a Flex checkpoint is marked, a chain
-  without one is unchanged). No test changed.
+  At the owner's request the history charts mark it. Main had meanwhile made the charts SVG
+  (#16), so after merging main: a dashed purple line through c24's point on all three charts,
+  "Flex PayGo used" at its top and the id in the same colour (`svg_chart(notes=...)`,
+  `history_charts`), plus a line under the Trends heading saying why cost falls and seconds rise
+  there. Without a Flex checkpoint the SVGs are byte for byte as before. Two new tests (a Flex
+  checkpoint is marked; a chain without one has no marker and unchanged bytes). No test changed.
 - Merged `flex-paygo` into main. Step 7 (billing) stays open as a manual check.
 

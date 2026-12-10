@@ -1754,17 +1754,90 @@ def _nice_max(x: float) -> float:
     return round(math.ceil(x / step) * step, 10)
 
 
-def mermaid_chart(title: str, y_label: str, points: list[tuple[str, float | None]],
-                  y_max: float | None = None) -> list[str]:
-    """A GitHub Mermaid xychart-beta line chart (plan §5.2). Points without a value are left out."""
+# The trend charts (plan §5.2): one SVG file each, linked from history.md. SVG rather than Mermaid so the
+# line can be thick, every point a large dot and its exact value written beside it (Mermaid's xychart
+# can do none of these). GitHub and VS Code's preview both show a linked SVG.
+HISTORY_CHARTS = (("points", "history-points.svg", "Points per letter", "Points (0-10)", 10),
+                  ("cost_today", "history-cost.svg", "Cost per letter at today's prices", "USD", None),
+                  ("seconds", "history-seconds.svg", "Seconds per letter", "Seconds", None))
+_SVG_W, _SVG_H = 720, 340
+_SVG_L, _SVG_R, _SVG_T, _SVG_B = 70, 30, 56, 50   # plot margins: left, right, top, bottom
+_LINE, _DOT = "#2563eb", "#f97316"
+
+
+_NOTE = "#7c3aed"  # a marked point (notes): dashed line, the note at its top, its id
+
+
+def svg_chart(measure: str, title: str, y_label: str, points: list[tuple[str, float | None]],
+              y_max: float | None = None, notes: dict[str, str] | None = None) -> str | None:
+    """A line chart as a standalone SVG: thick line, big highlighted dots, each value written above its
+    dot (in the reports' number format, `fmt`). Points without a value are left out; None if none has.
+    `notes` ({checkpoint id: short text}) marks a point: a dashed line through it, the text at the
+    line's top and its id, in another colour (Flex PayGo, docs/flex-paygo-plan.md). No notes: the same bytes."""
+    notes = notes or {}
+    from html import escape
     pts = [(i, v) for i, v in points if v is not None]
     if not pts:
-        return [f"*{title}: no values yet.*"]
+        return None
     top = y_max if y_max is not None else _nice_max(max(v for _, v in pts))
-    return ["```mermaid", "xychart-beta", f'    title "{title}"',
-            "    x-axis [" + ", ".join(f'"{i}"' for i, _ in pts) + "]",
-            f'    y-axis "{y_label}" 0 --> {top:g}',
-            "    line [" + ", ".join(f"{round(v, 4):g}" for _, v in pts) + "]", "```"]
+    pw, ph = _SVG_W - _SVG_L - _SVG_R, _SVG_H - _SVG_T - _SVG_B
+
+    def x(k: int) -> float:
+        return _SVG_L + (pw / 2 if len(pts) == 1 else pw * (0.04 + 0.92 * k / (len(pts) - 1)))
+
+    def y(v: float) -> float:
+        return _SVG_T + ph * (1 - min(max(v / top, 0), 1))
+
+    out = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{_SVG_W}" height="{_SVG_H}" '
+           f'viewBox="0 0 {_SVG_W} {_SVG_H}" font-family="Segoe UI, Helvetica, Arial, sans-serif">',
+           f'<rect width="{_SVG_W}" height="{_SVG_H}" fill="#ffffff"/>',
+           f'<text x="{_SVG_W / 2:g}" y="30" text-anchor="middle" font-size="18" font-weight="700" '
+           f'fill="#111827">{escape(title)}</text>',
+           f'<text x="18" y="{_SVG_T + ph / 2:g}" text-anchor="middle" font-size="13" fill="#4b5563" '
+           f'transform="rotate(-90 18 {_SVG_T + ph / 2:g})">{escape(y_label)}</text>']
+    for t in range(5):                                         # gridlines + y ticks at 0, 1/4 .. top
+        tv = top * t / 4
+        gy = y(tv)
+        out.append(f'<line x1="{_SVG_L}" y1="{gy:.1f}" x2="{_SVG_W - _SVG_R}" y2="{gy:.1f}" '
+                   f'stroke="#e5e7eb" stroke-width="1"/>')
+        out.append(f'<text x="{_SVG_L - 8}" y="{gy + 4:.1f}" text-anchor="end" font-size="12" '
+                   f'fill="#6b7280">{tv:.3g}</text>')
+    for k, (cid, _) in enumerate(pts):                         # x labels: the checkpoint ids
+        out.append(f'<text x="{x(k):.1f}" y="{_SVG_H - _SVG_B + 24}" text-anchor="middle" font-size="13" '
+                   f'font-weight="600" fill="{_NOTE if cid in notes else "#374151"}">{escape(cid)}</text>')
+        if cid in notes:                                       # a marked point: dashed line + its note
+            nx = min(max(x(k), _SVG_L + 50), _SVG_W - 64)       # the note stays inside the picture
+            out.append(f'<line x1="{x(k):.1f}" y1="{_SVG_T - 2}" x2="{x(k):.1f}" y2="{_SVG_H - _SVG_B}" '
+                       f'stroke="{_NOTE}" stroke-width="2" stroke-dasharray="6 4"/>')
+            out.append(f'<text x="{nx:.1f}" y="{_SVG_T - 8}" text-anchor="middle" font-size="13" '
+                       f'font-weight="700" fill="{_NOTE}">{escape(notes[cid])}</text>')
+    if len(pts) > 1:
+        path = " ".join(f"{x(k):.1f},{y(v):.1f}" for k, (_, v) in enumerate(pts))
+        out.append(f'<polyline points="{path}" fill="none" stroke="{_LINE}" stroke-width="5" '
+                   f'stroke-linejoin="round" stroke-linecap="round"/>')
+    for k, (_, v) in enumerate(pts):
+        cx, cy = x(k), y(v)
+        ly = cy - 16 if cy - 16 > _SVG_T - 6 else cy + 28        # the value above its dot, below at the top
+        out.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="9" fill="{_DOT}" stroke="#ffffff" stroke-width="3"/>')
+        out.append(f'<text x="{cx:.1f}" y="{ly:.1f}" text-anchor="middle" font-size="14" font-weight="700" '
+                   f'fill="#111827" stroke="#ffffff" stroke-width="4" paint-order="stroke">'
+                   f'{escape(fmt(measure, v))}</text>')
+    out.append("</svg>")
+    return "\n".join(out) + "\n"
+
+
+def history_charts(cps: list[dict], prices: dict) -> dict[str, str]:
+    """The kept chain's trend charts: {file name: SVG}, for `letter_lab.py history` to write beside
+    history.md. A chart with no values yet is left out (history.md says so instead)."""
+    chain = kept_chain(cps)
+    sums = {c["id"]: summary(c, prices) for c in chain}
+    notes = {c["id"]: "Flex PayGo used" for c in chain if service_tier(c) == "flex"}
+    charts = {}
+    for m, name, title, y_label, top in HISTORY_CHARTS:
+        svg = svg_chart(m, title, y_label, [(c["id"], sums[c["id"]][m]) for c in chain], top, notes)
+        if svg is not None:
+            charts[name] = svg
+    return charts
 
 
 def floors_cell(cp: dict, cps: list[dict]) -> str:
@@ -1848,29 +1921,24 @@ def render_history(cps: list[dict], prices: dict, set_name: str = "v2") -> str:
 
     # 2. Trends
     lines += ["", "## 2. Trends", "",
-              "The kept chain as three line charts (GitHub draws them; VS Code's preview shows the code unless a "
-              "Mermaid extension is installed). The table above has the same numbers.", ""]
+              "The kept chain as three line charts, each value written beside its dot (SVG files beside this "
+              "report, written with it). The table above has the same numbers.", ""]
     switches = [f"{c['id']} ({_esc(p['settings'].get('engine') or DASH)} → {_esc(c['settings'].get('engine') or DASH)})"
                 for p, c in zip(chain, chain[1:]) if p["settings"].get("engine") != c["settings"].get("engine")]
     if switches:
         lines += ["Engine changes along the chain: " + ", ".join(switches) + ".", ""]
-    # A checkpoint run on Flex PayGo is named on the charts' x-axis ("c24 (Flex)"), with a line saying
-    # why its cost and time jump (docs/flex-paygo-plan.md, owner 2026-12-10). Mermaid's xychart has no
-    # annotations, so the label is the marker. A chain with no Flex checkpoint reads as it always did.
+    # A checkpoint run on Flex PayGo is marked on every chart (a dashed line through its point,
+    # "Flex PayGo used" at its top) and named here, so the jump in cost and time explains itself
+    # (docs/flex-paygo-plan.md, owner 2026-12-10). A chain with no Flex checkpoint reads as it always did.
     flex = [c["id"] for c in chain if service_tier(c) == "flex"]
     if flex:
-        lines += [f"Flex PayGo used: {', '.join(flex)} (marked \"(Flex)\" on the charts). Flex PayGo serves the same "
-                  f"model and prompt at {FLEX_DISCOUNT:.0%} of the price, more slowly, so the drop in cost and the rise "
-                  "in seconds there come from the service tier, not the letter. It is a setting "
+        lines += [f"Flex PayGo used: {', '.join(flex)} (marked on the charts). Flex PayGo serves the same model and "
+                  f"prompt at {FLEX_DISCOUNT:.0%} of the price, more slowly, so the drop in cost and the rise in "
+                  "seconds there come from the service tier, not the letter. It is a setting "
                   "(`letter_flex_enabled`) for background letters; clicked letters always run standard.", ""]
-
-    def x_label(c: dict) -> str:
-        return f"{c['id']} (Flex)" if service_tier(c) == "flex" else c["id"]
-
-    for m, title, y, top in (("points", "Points per letter", "Points (0-10)", 10),
-                             ("cost_today", "Cost per letter at today's prices", "USD", None),
-                             ("seconds", "Seconds per letter", "Seconds", None)):
-        lines += mermaid_chart(title, y, [(x_label(c), sums[c["id"]][m]) for c in chain], top) + [""]
+    for m, name, title, _, _ in HISTORY_CHARTS:
+        has = any(sums[c["id"]][m] is not None for c in chain)
+        lines += [f"![{title}]({name})" if has else f"*{title}: no values yet.*", ""]
 
     # 3. Not kept
     lines += ["## 3. Not kept", "",

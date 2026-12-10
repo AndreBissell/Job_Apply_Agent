@@ -2736,7 +2736,9 @@ def cmd_history(args) -> int:
     cps = ec.load(_checkpoints_file())
     out = RESULTS_DIR / "history.md"
     out.write_text(ec.render_history(cps, _prices(), args.set), encoding="utf-8")
-    print(f"Wrote {_rel(out)} ({len(cps)} checkpoints)")
+    for name, svg in ec.history_charts(cps, _prices()).items():
+        (RESULTS_DIR / name).write_text(svg, encoding="utf-8")
+    print(f"Wrote {_rel(out)} ({len(cps)} checkpoints) and its trend charts")
     return 0
 
 
