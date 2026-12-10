@@ -296,3 +296,36 @@ merge (the setting off costs nothing), with a note.
 - **20:25 — `dev-flex-b` finished** (all 8, so it needs no resume): $0.0676 and 444 s a letter,
   **40 of 40 calls served by Flex**, no fallback, no error, every letter passed its tool checks.
   Opus panel **`flex-b-1` packed** (8 packets). Only `dev-flex-a` (3 letters) is left to resume.
+
+### 2026-12-10 — step 5 resumed
+
+- When VS Code closed, `dev-flex-a` had 7 of 9 letters (seek-95220951 finished after the 20:24
+  note). The 2 missing letters, **seek-95219353 and seek-95256463, are written on 2026-12-10**
+  with `--resume` from HEAD 3e7ed22 (the 30-min timeout is the only code difference that reaches
+  a letter). The other 15 were written on 2026-12-09.
+- Both halves recorded commit `1a8e3c9-dirty`: the "dirty" was the then-untracked c22 cost
+  report (evals/results), not code. After the resume `dev-flex-a` records
+  `1a8e3c9-dirty+3e7ed22-dirty` (this entry was uncommitted while it ran), so `checkpoint` will refuse to join the halves (`join_run_halves`
+  requires the same commit). To settle at step 6, before c24 is made.
+
+### 2026-12-10 — step 5 finished: 17 of 17 letters, all on Flex
+
+- `dev-flex-a` resume: both letters ok (796 s and 1,254 s), 0 errors, 0 fallbacks.
+- **Both halves:** 17/17 letters, **103 of 103 calls served by Flex, 0 fallbacks to standard.**
+- Cost report: evals/results/v2/cost-dev-flex-a-vs-dev-flex-b.md (c22's is
+  cost-dev-wf-a-vs-dev-wf-b.md).
+
+| Per letter (estimate) | c22 (standard) | Flex (E2) | Change |
+|---|---|---|---|
+| Half A (9) | $0.1696, 211 s | $0.0975, 636 s | −43%, 3.0× |
+| Half B (8) | $0.1153, 109 s | $0.0676, 444 s | −41%, 4.1× |
+| Dev split (17) | **$0.144, 163 s** | **$0.083, 546 s** | **−42%, 3.3×** |
+
+- The saving is under 50% only because the letters took different paths (fewer revisions and
+  claim checks on Flex half B, more on Flex half A); at equal tokens every call costs exactly half.
+  Whether that path difference is writer noise or Flex is what the judging answers.
+- Slowest letter 1,254 s (21 min); no single call reached the 30-min timeout.
+- Spend for E2: about **$1.42** of letters (A $0.88, B $0.54) plus the smoke test's few cents,
+  under the $4 cap. Cloud Billing is the authority (step 7).
+- Panels packed: `flex-a-1` (9 packets) and `flex-b-1` (8). **Next: the owner judges both with
+  judge v1**, then step 6 (settle the commit mismatch, checkpoint c24 against c22).
